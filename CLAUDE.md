@@ -3,7 +3,7 @@
 Ce fichier est générique et versionné. Les règles propres à l'utilisateur vont dans `CLAUDE.local.md` (racine, chargé automatiquement, jamais versionné), écrit par la skill `demarrage`.
 
 ## Premier démarrage
-Si `Recherche/pipeline/utilisateur.json` ou `CLAUDE.local.md` est absent, ou si `.claude/references/story-bank.md` manque ou indique `filled: no` : avant toute autre tâche, proposer de lancer la skill `demarrage` (`/demarrage`) et la suivre. Elle installe le mod, pose toutes les questions nécessaires à la recherche, remplit les fichiers personnels et optimise le profil LinkedIn. Elle reprend là où une session précédente s'est arrêtée.
+Si `Recherche/pipeline/utilisateur.json` ou `CLAUDE.local.md` est absent, ou si `.claude/references/story-bank.md` manque ou indique `filled: no` : avant toute autre tâche, proposer de lancer la skill `demarrage` (`/demarrage`) et la suivre. Elle installe le mod, pose toutes les questions nécessaires à la recherche, remplit les fichiers personnels, décrit chaque poste tenu, dégage les compétences clés, crée le CV maître, optimise le profil LinkedIn, paramètre les recherches de postes et affine les critères du pipeline. Elle reprend là où une session précédente s'est arrêtée.
 
 ## Avant tout
 - Lire `CV/SOURCES.md` : il dit quelle source fait foi pour chaque sujet et gagne en cas de contradiction.

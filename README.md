@@ -46,10 +46,14 @@ Requirements: Windows, Python 3 (run as `py -3`), the Claude app with Claude Cod
    - identity and contact details (`Recherche/pipeline/utilisateur.json`);
    - the search itself: target roles, sectors, company size, ownership, geography and work rights, salary and floor, deal-breakers, languages, weights and thresholds, job watch (`criteres.yaml`);
    - hidden market: companies to follow and recruitment firms (`cibles.yaml`);
-   - background and evidence: master CVs, `CV/career_profile.md`, `CV/Modeles_CV.md`, `CV/SOURCES.md`, Story Bank (interview with `linkedin-interviewer`), confidentiality limits (NDA, non-compete);
-   - writing voice (`voice-profile.md`, `linkedin-humanizer --mode profile`) and personal rules (`CLAUDE.local.md`);
-   - LinkedIn profile optimisation (`linkedin-profile-optimizer`);
-   - first `sync` (creates `pipeline.db` and the Excel tracker), then `/pipeline`.
+   - career, role by role: context, scope, missions, quantified results and key elements of each position held (`CV/career_profile.md`), `CV/SOURCES.md`, Story Bank (`linkedin-interviewer`), confidentiality limits (NDA, non-compete);
+   - writing voice (`voice-profile.md`, `linkedin-humanizer --mode profile`);
+   - key skills: what 5 to 10 real target offers ask for, matched against proven experience, 10 to 15 skills kept (`CV/competences_cles.md`);
+   - master CV (.docx + .pdf, ATS-friendly, checked against the sources) and `CV/Modeles_CV.md`;
+   - LinkedIn profile review and rewrite (`linkedin-profile-optimizer`): headline, About, experience entries, skills, Featured, URL, recommendations;
+   - job searches: pipeline prospection settings, LinkedIn job alerts, career preferences (Open to work), alerts on other job boards (`Recherche/LinkedIn/recherches.md`);
+   - personal rules (`CLAUDE.local.md`);
+   - first `sync` and `/pipeline` run on 10 to 20 offers, then criteria tuning: the user's blind verdicts are compared with the scores and weights, scales, pre-filter and thresholds are adjusted.
 
 As long as `utilisateur.json` is missing, `CLAUDE.md` and the mod suggest `/demarrage` at the start of each session.
 
