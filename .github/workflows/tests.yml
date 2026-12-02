@@ -1,0 +1,20 @@
+# Tests de pipeline.py et db.py à chaque push (sur des données d'exemple : aucune donnée réelle n'est dans le dépôt).
+# Les tests du mod (claude plugin test) restent locaux : ils tournent dans bump_version.py.
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r Recherche/pipeline/requirements.txt
+      - run: python -m py_compile Recherche/pipeline/scripts/*.py
+      - run: python Recherche/pipeline/tests/test_pipeline.py

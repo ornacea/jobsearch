@@ -1,0 +1,144 @@
+# Critères de recherche et grille de notation – MODÈLE
+# Copier en criteres.yaml (non versionné) et adapter à votre recherche : postes, secteurs, géographie, rémunération.
+# Lu par : la veille quotidienne, /prospecter, /evaluer (pipeline/scripts/pipeline.py score).
+# Modifiable librement. Le score = somme(note 0–1 × poids) ramenée sur 100.
+# Après modification : rien à relancer, la prochaine évaluation l'utilise.
+# Tous les libellés ci-dessous sont des exemples à remplacer par les vôtres (skill /demarrage).
+
+seuils:
+  go: 70          # score >= go -> GO
+  a_discuter: 55  # a_discuter <= score < go -> À DISCUTER ; en dessous -> NO-GO
+
+# Bonus hors barème : evaluation.json > "bonus": [{"critere", "points", "preuve"}],
+# ajoutés au score après pondération, total des bonus plafonné à `max`, score final plafonné à 100.
+bonus:
+  max: 5
+  remuneration: "Rémunération confirmée nettement au-dessus de votre rémunération actuelle : +3 à +5 points"
+
+# Chaque critère : poids (relatif) + barème pour la note 0–1 + exemples de référence.
+# La note est attribuée par Claude avec une PREUVE citée de l'offre ; sans preuve -> 0,5 max et "non précisé".
+# La note est TOUJOURS un palier du barème (pas de valeur intermédiaire) ; en cas d'hésitation, le palier inférieur,
+# après comparaison avec les `exemples`. `pipeline.py score` signale toute note hors palier.
+criteres:
+  poste:
+    poids: 25
+    libelle: Poste visé
+    bareme:   # exemple : décrire vos intitulés et niveaux, du plus au moins visé
+      1.0: "Intitulé et niveau exactement visés"
+      0.8: "Fonction ou niveau voisins"
+      0.4: "Poste partiellement aligné (périmètre réduit, fonction connexe)"
+      0.0: "Fonction ou niveau non visés"
+  secteur:
+    poids: 20
+    libelle: Fit secteur (ordre de priorité)
+    bareme:   # exemple : remplacer par vos secteurs, du plus au moins visé
+      1.0: "Secteur cœur de votre parcours"
+      0.8: "Secteurs voisins (mêmes clients, mêmes métiers)"
+      0.6: "Secteurs proches non pratiqués (écart à assumer)"
+      0.4: "Autres secteurs acceptables"
+      0.0: "Hors liste"
+  taille:
+    poids: 10
+    libelle: Taille de l'entité ou de l'équipe
+    regle: "Noter la taille de ce que le poste couvre (équipe, service, site, entité), jamais celle de l'entreprise entière. Non communiquée : l'estimer en le disant dans la preuve ; impossible à estimer → 0.5."
+    bareme:   # exemple : remplacer par vos fourchettes (effectif, budget ou chiffre d'affaires)
+      1.0: "Dans la fourchette visée"
+      0.5: "Légèrement en dehors"
+      0.0: "Très en dehors"
+  actionnariat:
+    poids: 5
+    libelle: Type d'entreprise
+    bareme:   # exemple : grand groupe, PME, secteur public, associatif…
+      1.0: "Type d'entreprise préféré"
+      0.5: "Type acceptable ; non précisé"
+      0.0: "Type à éviter"
+  geographie:
+    poids: 15
+    libelle: Géographie et droit au travail
+    regle: "Zones visées : bloc geographie_zones (éditeur Géographie du tableau de bord). Note = niveau de la zone la plus précise qui contient le lieu du poste (région, sinon pays, sinon continent) : Prioritaire 1, Souhaitable 0,8, Acceptable 0,4, Exclu 0 ; lieu hors des zones visées -> 0. Puis note x coefficient visa de l'offre (bloc visa ; propre à chaque opportunité, jamais au pays) : 1 sans visa, 0,8 si une solution de sponsor existe pour ce poste, 0,4 si démarches à faire soi-même. Barème ci-dessous généré par pipeline.py geo-apply."
+    visa:  # coefficient de l'opportunité (pas du pays), multiplié à la note de zone
+      sans_visa: 1.0        # pas de visa nécessaire (ex. citoyen de l'UE qui travaille dans l'UE)
+      sponsor: 0.8          # une solution de sponsor existe (employeur qui parraine le visa)
+      demarches_seul: 0.4   # démarches de visa à faire soi-même
+    bareme:
+      1.0: "Prioritaire : <vos pays ou régions, réglés dans l'éditeur Géographie>"
+      0.0: "Exclu : hors des zones visées (voir aussi eliminatoires)"
+  seniorite_remuneration:
+    poids: 10
+    libelle: Séniorité et rémunération
+    bareme:   # exemple : remplacer les montants par votre plancher
+      1.0: "Rémunération affichée ou confirmée au-dessus de votre plancher ; ou niveau de poste nettement au-dessus"
+      0.5: "Non affichée, niveau cohérent et estimation (evaluation.json > salaire) qui atteint le plancher"
+      0.3: "Non affichée et estimation nettement sous le plancher"
+      0.0: "Rémunération affichée sous le plancher"
+  adequation_parcours:
+    poids: 10
+    libelle: Exigences de l'offre couvertes par les sources (CV, Story Bank)
+    # Calculé par `pipeline.py score` depuis drafts/<id>/matrice.json :
+    # moyenne des couvertures (0 / 0,5 / 1) pondérée par la criticité de chaque exigence, arrondie au dixième.
+    ponderation:
+      must: 3
+      nice: 1
+    bareme:
+      1.0: "Toutes les exigences couvertes avec preuves chiffrées"
+      0.5: "Couverture pondérée moyenne (exigences partielles ou écarts à assumer)"
+      0.0: "Aucune exigence couverte"
+  concurrence:
+    poids: 5
+    libelle: Concurrence (nombre de candidats)
+    # Calculé par `pipeline.py score`  : note = (100 - n) / 99, n = nombre de candidats,
+    # 1 = seul candidat, 0 = 100 candidats et plus ; « moins de 25 » compte 25 ; nombre non visible = 0,5.
+    # Approche directe (un recruteur ou un chasseur de têtes aborde l'utilisateur) : la note est
+    # ramenée entre 0,5 (beaucoup de candidats) et 1 (peu de candidats) : note = 0,5 + (100 - n) / 198 ;
+    # nombre non visible = 0,75. Signaler l'offre par `pipeline.py set <id> approche_directe=true`
+    # (ou "approche_directe": true dans drafts/<id>/evaluation.json), puis relancer `score`.
+    bareme:
+      1.0: "Seul candidat (n = 1) ; approche directe avec peu de candidats"
+      0.75: "Approche directe, nombre de candidats non visible"
+      0.5: "Environ 50 candidats, ou nombre non visible ; approche directe avec 100 candidats ou plus"
+      0.0: "100 candidats ou plus (candidature spontanée ou réponse à une annonce)"
+
+# Tout critère éliminatoire rencontré -> NO-GO quel que soit le score.
+eliminatoires:   # exemples : à adapter
+  - Type de contrat exclu (ex. intérim, CDD court)
+  - Habilitation de sécurité exigée (si vous n'en avez pas)
+  - Langue de travail autre que celles que vous pratiquez
+  - Plus de 150 candidats (quand visible)
+  - Question de présélection éliminatoire à laquelle la réponse honnête est Non
+
+prospection:
+  max_offres_par_passage: 20
+  fenetre_heures: 72
+  postes:
+    - Intitulé visé (FR)
+    - Target job title (EN)
+  postes_linkedin: []   # intitulés pour le scan LinkedIn (scan_linkedin.py) ; vide = postes
+  lieux_linkedin: []   # libellés de lieu LinkedIn pour scan_linkedin.py (ex. un pays, une région)
+  niveaux_linkedin: []   # filtre d'expérience LinkedIn f_E (1 stage, 2 débutant, 3 associé, 4 confirmé, 5 directeur, 6 executive) ; vide = tous
+  pays:   # un libellé libre par pays ou zone : préférences, sources d'offres, règles de visa
+    Pays_A: "Sources : LinkedIn, job boards du pays, cabinets de recrutement."
+  veille_quotidienne: "matin et soir (heures des tâches planifiées)"
+
+# Préfiltre déterministe (pipeline.py prefiltre / add-prospects) : appliqué AVANT toute évaluation par un modèle.
+# Une offre rejetée ici est notée « Écartée » (raison dans notes), hors tracker, et reste connue du dédoublonnage.
+# Laisser une liste vide pour désactiver une règle. Correspondance sans accents ni casse, sur le titre (role) sauf mention.
+prefiltre:
+  max_candidats: 150   # = critère éliminatoire « Plus de 150 candidats » ; la note de concurrence tombe à 0 dès 100
+  pays_exclus: []
+  pays_exclus_sauf: {pays: [], mots: []}   # pays exclus sauf si le titre, l'entreprise ou la description contient un de ces mots (ex. secteur visé)
+  lieux_exclus: []   # sur location
+  langues_acceptees: [FR, EN]                                                  # sur language, si renseignée
+  titres_exclus: []   # ex. [stage, alternance]
+  titres_requis: []   # au moins un de ces mots dans le titre ; vide = règle désactivée
+  titres_forts: []    # neutralisent titres_exclus
+  salaire_min_k: 0   # plancher de fixe en k€ (salary_sort) ; 0 = règle désactivée
+  textes_exclus: []   # sur role + notes + description si présentes
+
+# >>> geographie_zones (écrit par pipeline.py geo-apply depuis l'éditeur Géographie ; ne pas éditer à la main)
+geographie_zones:
+  sauvegarde_le: ""
+  # niveau ~ = celui du parent ; continent sans pays choisi = tout le continent ; pays sans région choisie = tout le pays
+  continents: {}
+  pays: {}
+  regions: {}
+# <<< geographie_zones

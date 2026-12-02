@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "recherche-emploi-local": {
+      "source": {
+        "source": "directory",
+        "path": "<chemin absolu du dépôt>\Recherche\pipeline\mods"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pipeline@recherche-emploi-local": true
+  }
+}

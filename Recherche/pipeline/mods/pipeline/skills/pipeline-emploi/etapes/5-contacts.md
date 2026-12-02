@@ -1,0 +1,11 @@
+# 5. Contacts
+_Règles : `../SKILL.md` (à lire avant). Ne lire aucune autre étape sauf renvoi explicite._
+
+1. `/contacter` : LinkedIn seulement, dans **Claude in Chrome** (ton Chrome, déjà connecté à LinkedIn ; `tabs_context_mcp` puis un onglet neuf `tabs_create_mcp`, fermé à la fin ; lecture par `get_page_text`, pas par captures ; extension non connectée → le dire et s'arrêter). D'abord le bloc « Rencontrez l'équipe de recrutement » de l'offre (auteur de l'offre), puis la recherche de personnes `https://www.linkedin.com/search/results/people/?keywords=<entreprise>%20<titre>` (titres RH/talent/direction : talent acquisition, HR director, hiring manager ; 10 max ; nom, titre, lieu, URL) ; titre vérifié sur le profil. Adresse e-mail : seulement si elle est publiée (offre, profil, site), jamais devinée.
+2. `rediger` → `drafts/<id>/connexion.txt` (≤ 300 car.), `inmail.md` ou `mail.md` + `.eml` (≤ 120 mots, objet = intitulé du poste). `set <id> contacts_text="…" contact_channel="…"`.
+3. `/envoyer <id> <type>` — vérifier d'abord qu'il n'a pas déjà été envoyé (profil « En attente », Gmail envoyés, `contact_channel`) :
+   - connexion : profil → « Se connecter » (parfois sous « Plus ») → « Ajouter une note » → texte → « Envoyer ». Pas de note possible → arrêt. La fenêtre d'invitation est dans le shadow root de `#interop-outlet` (`find` ne la voit pas) : cliquer ses boutons par `javascript_tool` dans `document.querySelector('#interop-outlet').shadowRoot`, focaliser la zone de texte puis taper le texte ; capture après chaque clic.
+   - message à une personne non connectée qui n'a pas répondu : LinkedIn n'affiche pas de zone de saisie (« Vous n'avez pas encore reçu de réponse ») → pas d'envoi possible ; reporter la relance et le dire.
+   - inmail : « Message » ; crédit Premium annoncé avant envoi.
+   - mail : Gmail `create_draft` (PDF joints) → `send_message`. Sans adresse vérifiée, ne pas deviner.
+4. Après envoi : `set <id> followup_sent="Yes – LinkedIn|Yes – Email" contact_channel="…"`, plus `stage="Contacté"` seulement si l'offre est encore avant Contacté (Prospect, Évalué, CV prêt) : une offre Candidaté ou plus loin garde son étape (Contacté précède Candidaté) → `sync` ; date dans `drafts/<id>/envois.md`.

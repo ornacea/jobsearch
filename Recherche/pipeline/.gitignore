@@ -1,0 +1,27 @@
+# Données personnelles et volumineuses : jamais versionnées
+state*.json
+state*.json.tmp
+drafts/
+backups/
+dashboard/*.json
+pipeline-emploi.zip
+HANDOFF_*.md
+__pycache__/
+*.pyc
+# Types générés par le moteur
+mods/pipeline/.claude-plugin/types/
+cibles.yaml
+stats/
+dashboard/geo_carte.log
+dashboard/geo_a_publier.txt
+# Base SQLite du pipeline (source unique, donnees personnelles)
+pipeline.db
+*.db-journal
+# Configuration et critères personnels (modèles utilisateur.example.json et criteres.example.yaml versionnés)
+utilisateur.json
+criteres.yaml
+# Notes de travail internes
+docs/notes-*.md
+docs/audit-pipeline-emploi.md
+docs/plan-sqlite.md
+docs/bonnes-pratiques-tokens.md

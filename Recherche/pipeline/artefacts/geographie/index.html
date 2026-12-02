@@ -1,0 +1,537 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Géographie de la recherche</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Spectral:wght@500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+/* Atlas à trois volets : monde → continent → pays, puis la liste des zones visées. Teintes de vert = niveau de priorité. */
+:root {
+  --bg: #f4f6f5; --panel: #ffffff; --fg: #18211e; --muted: #5d6b66; --line: #d6ddda;
+  --sea: #e7eef0; --land: #d9dfdc; --land-hover: #c6cfcb; --stroke: #ffffff;
+  --n10: #1f7a45; --n08: #4fa86b; --n04: #a9d3a0; --excl: #c98f86; --focus: #18211e; --accent: #1f6f8b;
+  --warn: #9a5b00;
+  --font-ui: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --font-title: "Spectral", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121816; --panel: #1a2220; --fg: #e6ece9; --muted: #9aa8a3; --line: #2e3a36;
+  --sea: #16201e; --land: #34403c; --land-hover: #45524d; --stroke: #1a2220;
+  --n10: #5cc985; --n08: #3d9a5e; --n04: #2c5e3b; --excl: #7a4038; --focus: #e6ece9; --accent: #6cb8d4; --warn: #e0a54a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121816; --panel: #1a2220; --fg: #e6ece9; --muted: #9aa8a3; --line: #2e3a36;
+  --sea: #16201e; --land: #34403c; --land-hover: #45524d; --stroke: #1a2220;
+  --n10: #5cc985; --n08: #3d9a5e; --n04: #2c5e3b; --excl: #7a4038; --focus: #e6ece9; --accent: #6cb8d4; --warn: #e0a54a; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 14px; }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 32px; display: grid; gap: 16px; max-width: 1400px; margin-inline: auto; }
+header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 8px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+h1 { font-family: var(--font-title); font-weight: 500; font-size: 1.6rem; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 2px 0 0; max-width: 70ch; }
+.actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.status { color: var(--muted); font-size: 12.5px; max-width: 46ch; }
+.status.dirty { color: var(--warn); }
+button { font: inherit; cursor: pointer; }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 6px; padding: 7px 14px; }
+.btn.primary { background: var(--n10); border-color: var(--n10); color: #fff; font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: default; }
+a.btn { text-decoration: none; display: inline-block; }
+.btn:focus-visible, .chk:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; align-items: center; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.atlas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr); gap: 12px; }
+@media (max-width: 980px) { .atlas { grid-template-columns: 1fr; } }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.pane h2 { margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.pane .title { font-family: var(--font-title); font-size: 1.2rem; font-weight: 500; margin: 0; min-height: 1.5em; }
+.pane .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+.map { position: relative; background: var(--sea); border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; max-width: 100%; }
+.map svg { display: block; width: 100%; height: 100%; }
+.map path { stroke: var(--stroke); stroke-width: .5; cursor: pointer; transition: fill .15s; }
+.map path.focus { stroke: var(--focus); stroke-width: 1.6; }
+.map path:hover { filter: brightness(.94); }
+.map .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; padding: 16px; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chk { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; background: var(--bg); }
+.chk input { accent-color: var(--n10); width: 16px; height: 16px; margin: 0; }
+.chk.on { border-color: var(--n10); }
+.lnk { background: none; border: 0; color: var(--accent); padding: 0; font-size: 12.5px; text-decoration: underline; }
+.list { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 10px; }
+.list h2 { font-family: var(--font-title); font-weight: 500; font-size: 1.2rem; margin: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 12px 24px; }
+.grp h3 { margin: 6px 0 4px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td { padding: 5px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+td.nom { min-width: 0; overflow-wrap: anywhere; }
+td.nom.child { padding-left: 22px; color: var(--muted); }
+td.nom .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; vertical-align: 0; }
+td.nom button { background: none; border: 0; padding: 0; color: inherit; text-align: left; }
+td.niv { width: 9.5rem; }
+td.x { width: 2rem; text-align: right; }
+select { font: inherit; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; width: 100%; }
+.x button { background: none; border: 0; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+.x button:hover { color: var(--fg); background: var(--bg); }
+.vide { color: var(--muted); margin: 0; }
+.conn { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; color: var(--muted); font-size: 12.5px; }
+.conn b { color: var(--fg); font-weight: 600; }
+.conn b.ko { color: var(--warn); }
+.conn b.ok { color: var(--n10); }
+.prio { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; }
+.prio select { width: auto; }
+.map path.partielle { stroke: var(--focus); stroke-width: 1; stroke-dasharray: 3 2; }
+.regprio { display: grid; gap: 6px; }
+.regprio h3 { margin: 4px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.regprio .box { max-height: 16rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.regprio table td { padding: 4px 6px; }
+.regprio td.niv { width: 10.5rem; }
+td.prio-v { font-weight: 600; white-space: nowrap; }
+td.det { color: var(--muted); font-size: 12.5px; }
+tr.clic { cursor: pointer; }
+tr.clic:hover td { background: var(--bg); }
+tr.sel td { background: var(--bg); }
+.msg { border-left: 3px solid var(--warn); padding: 6px 10px; background: var(--panel); color: var(--fg); border-radius: 0 6px 6px 0; }
+@media (prefers-reduced-motion: reduce) { .map path { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Géographie de la recherche</h1>
+      <p class="sub">Cliquez un continent à gauche, cochez ses pays au centre, puis ses régions à droite. Un continent sans pays coché vise tous ses pays ; un pays sans région cochée vise tout le pays. « Sauvegarder » reporte aussitôt les choix dans criteres.yaml (ancienne version gardée dans backups/).</p>
+    </div>
+    <div class="actions">
+      <span class="status" id="status">Chargement des cartes…</span>
+      <button class="btn" id="annuler" type="button" disabled>Annuler les changements</button>
+      <button class="btn primary" id="sauver" type="button" disabled>Sauvegarder</button>
+      <a class="btn" id="fermer" href="#parametres" rel="noopener">Fermer</a>
+    </div>
+  </header>
+
+  <p class="msg" id="msg" hidden></p>
+
+  <div class="conn" id="conn">
+    <span>Report dans criteres.yaml (serveur pipeline-geo de l'ordinateur) : <b id="conn-etat">vérification…</b></span>
+    <button class="lnk" id="conn-autoriser" type="button" hidden>Autoriser</button>
+    <button class="lnk" id="conn-reglages" type="button" hidden>Ouvrir les autorisations</button>
+  </div>
+
+  <div class="legend" aria-label="Légende">
+    <span><i style="background:var(--n10)"></i>Prioritaire</span>
+    <span><i style="background:var(--n08)"></i>Souhaitable</span>
+    <span><i style="background:var(--n04)"></i>Acceptable</span>
+    <span><i style="background:var(--land)"></i>Exclu (non coché)</span>
+  </div>
+  <p class="hint" style="margin:0;color:var(--muted)">Visa : la priorité de la zone est multipliée par 1 sans visa nécessaire, par 0,8 si une solution de sponsor existe, par 0,4 s'il faut faire les démarches soi-même (évalué pour chaque offre).</p>
+
+  <section class="atlas">
+    <div class="pane" id="p-monde">
+      <h2>1 · Continents</h2>
+      <p class="title" id="t-monde">Monde</p>
+      <div class="map" id="m-monde"></div>
+      <p class="hint">Cliquez un continent pour l'afficher au centre.</p>
+    </div>
+    <div class="pane" id="p-cont">
+      <h2>2 · Pays</h2>
+      <p class="title" id="t-cont">Aucun continent choisi</p>
+      <div class="row" id="r-cont" hidden>
+        <label class="chk" id="l-cont"><input type="checkbox" id="c-cont"> <span id="c-cont-lbl">Viser tout le continent</span></label>
+        <label class="prio" id="l-prio-cont" hidden>Priorité <select id="s-prio-cont" aria-label="Priorité du continent"></select></label>
+      </div>
+      <div class="map" id="m-cont"><div class="empty">Choisissez un continent à gauche.</div></div>
+      <p class="hint">Cliquez un pays pour le viser et l'afficher à droite ; recliquez-le pour le retirer.</p>
+    </div>
+    <div class="pane" id="p-pays">
+      <h2>3 · Régions et priorités</h2>
+      <p class="title" id="t-pays">Aucun pays choisi</p>
+      <div class="row" id="r-pays" hidden>
+        <label class="chk" id="l-pays"><input type="checkbox" id="c-pays"> <span id="c-pays-lbl">Viser le pays</span></label>
+        <label class="prio" id="l-prio-pays">Priorité <select id="s-prio-pays" aria-label="Priorité du pays"></select></label>
+      </div>
+      <div class="map" id="m-pays"><div class="empty">Choisissez un pays au centre.</div></div>
+      <div class="row" id="r-reg" hidden>
+        <button class="lnk" id="tout-reg" type="button">Cocher toutes les régions</button>
+        <button class="lnk" id="aucune-reg" type="button">Décocher les régions</button>
+      </div>
+      <p class="hint">Cliquez une région pour la cocher. Sans région cochée, tout le pays est visé. Une région cochée reprend la priorité du pays, sauf si vous lui en donnez une ci-dessous.</p>
+      <div class="regprio" id="regprio"></div>
+    </div>
+  </section>
+
+  <section class="list" aria-labelledby="h-liste">
+    <h2 id="h-liste">Classement des zones visées</h2>
+    <p class="hint" style="margin:0;color:var(--muted)">Pays classés par priorité décroissante au sein de chaque continent. Cliquez un pays pour l'ouvrir dans le volet 3 et changer sa priorité. La note du critère géographie d'une offre est le niveau de la zone la plus précise qui contient le lieu du poste ; hors zones, 0.</p>
+    <div class="cols" id="liste"><p class="vide">Chargement…</p></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const CONT = { europe: 'Europe', afrique: 'Afrique', asie: 'Asie', 'amerique-nord': 'Amérique du Nord', 'amerique-sud': 'Amérique du Sud', oceanie: 'Océanie' };
+  // Cadres d'affichage des continents [ouest, sud, est, nord] (degrés)
+  const BOX = { europe: [-25, 34, 45, 71], afrique: [-19, -36, 52, 38], asie: [25, -11, 150, 56], 'amerique-nord': [-168, 7, -52, 72], 'amerique-sud': [-82, -56, -34, 13], oceanie: [110, -48, 180, 0] };
+  const NIV = [1, 0.8, 0.4], DEFAUT = 0.8; // non coché = Exclu (0)
+  const NOMS = { 1: 'Prioritaire', 0.8: 'Souhaitable', 0.4: 'Acceptable', 0: 'Exclu' };
+  const ANCIENS = { 0.5: 0.4, 0: null }; // 0 : ancien niveau « Exclu », fusionné avec « non coché » // ancien palier « visa parrainé »
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v) => v == null ? '' : (NOMS[v] ?? String(v.toFixed(1)).replace('.', ','));
+  const S = { pays: null, regions: {}, cont: null, iso: null, base: null, sel: null, db: null, appliqueLe: '' };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const vide = () => ({ continents: {}, pays: {}, regions: {} });
+
+  // --- état effectif (mêmes règles que pipeline.py geo-apply) ---
+  const paysDe = (iso) => S.pays.features.find(f => f.properties.iso === iso);
+  function niveauPays(iso) {
+    const sel = S.sel, p = paysDe(iso); if (!p) return null;
+    const c = p.properties.continent;
+    if (iso in sel.pays) return sel.pays[iso] ?? sel.continents[c] ?? DEFAUT;
+    if (c in sel.continents && !Object.keys(sel.pays).some(i => paysDe(i)?.properties.continent === c)) return sel.continents[c] ?? DEFAUT;
+    return null;
+  }
+  function regionsChoisies(iso) { return Object.keys(S.sel.regions).filter(code => (S.regIso[code] || code.split('-')[0]) === iso); }
+  function niveauRegion(code, iso) {
+    const np = niveauPays(iso); if (np == null) return null;
+    const ch = regionsChoisies(iso);
+    if (!ch.length) return np;
+    return code in S.sel.regions ? (S.sel.regions[code] ?? np) : null;
+  }
+  function niveauPaysAffiche(iso) {
+    const np = niveauPays(iso); if (np == null) return null;
+    const ch = regionsChoisies(iso);
+    return ch.length ? Math.max(...ch.map(c => S.sel.regions[c] ?? np)) : np;
+  }
+  const couleur = (n) => !n ? 'var(--land)' : n >= 1 ? 'var(--n10)' : n >= 0.8 ? 'var(--n08)' : 'var(--n04)';
+  const contVise = (c) => Object.keys(CONT).includes(c) && S.pays.features.some(f => f.properties.continent === c && niveauPays(f.properties.iso) != null);
+
+  // --- cartes ---
+  function carte(el, features, fitObj, colorFn, onClick, label, focusFn) {
+    el.replaceChildren();
+    const W = 800, H = 600;
+    const proj = (el.id === 'm-monde' ? d3.geoNaturalEarth1() : d3.geoMercator()).fitExtent([[8, 8], [W - 8, H - 8]], fitObj);
+    const path = d3.geoPath(proj);
+    const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('preserveAspectRatio', 'xMidYMid meet').attr('role', 'img').attr('aria-label', label);
+    const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+    svg.append('g').selectAll('path').data(features).join('path')
+      .attr('d', path).attr('fill', colorFn).classed('focus', d => focusFn ? focusFn(d) : false)
+      .on('click', (ev, d) => onClick(d))
+      .on('mousemove', (ev, d) => {
+        const r = el.getBoundingClientRect(); tip.style('display', null).text(d.properties._label ? d.properties._label(d) : d.properties.nom);
+        const tw = tip.node().offsetWidth;
+        tip.style('left', `${Math.max(4, Math.min(r.width - tw - 4, ev.clientX - r.left - tw / 2))}px`).style('top', `${Math.max(4, ev.clientY - r.top - 34)}px`);
+      })
+      .on('mouseleave', () => tip.style('display', 'none'));
+  }
+  const boxFeature = (b) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[b[0], b[1]], [b[0], b[3]], [b[2], b[3]], [b[2], b[1]], [b[0], b[1]]]] } });
+  function principal(f) { // plus grand polygone, pour cadrer un pays (France sans l'outre-mer)
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    const big = polys.reduce((a, p) => d3.geoArea({ type: 'Polygon', coordinates: p }) > d3.geoArea({ type: 'Polygon', coordinates: a }) ? p : a, polys[0]);
+    return { type: 'Feature', geometry: { type: 'Polygon', coordinates: big } };
+  }
+  // d3 lit les anneaux à l'inverse de GeoJSON : corriger les entités qui couvriraient tout le globe
+  function redresser(fc) {
+    fc.features.forEach(f => {
+      if (d3.geoArea(f) > 2 * Math.PI) {
+        const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        polys.forEach(p => p.forEach(r => r.reverse()));
+      }
+    });
+    return fc;
+  }
+
+  function dessinerMonde() {
+    const feats = S.pays.features.filter(f => CONT[f.properties.continent]);
+    feats.forEach(f => { f.properties._label = (d) => `${CONT[d.properties.continent]} · ${d.properties.nom}`; });
+    carte($('m-monde'), feats, { type: 'Sphere' },
+      d => contVise(d.properties.continent) ? (d.properties.continent === S.cont ? 'var(--n08)' : 'var(--n04)') : (d.properties.continent === S.cont ? 'var(--land-hover)' : 'var(--land)'),
+      d => { S.cont = d.properties.continent; S.iso = null; tout(); }, 'Carte du monde par continent', d => d.properties.continent === S.cont);
+    $('t-monde').textContent = S.cont ? `Monde · ${CONT[S.cont]}` : 'Monde';
+  }
+  function dessinerContinent() {
+    const el = $('m-cont');
+    $('r-cont').hidden = !S.cont;
+    if (!S.cont) { el.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Choisissez un continent à gauche.' })); $('t-cont').textContent = 'Aucun continent choisi'; return; }
+    $('t-cont').textContent = CONT[S.cont];
+    const on = S.cont in S.sel.continents;
+    $('c-cont').checked = on; $('l-cont').classList.toggle('on', on);
+    $('c-cont-lbl').textContent = `Viser tout le continent : ${CONT[S.cont]}`;
+    $('l-prio-cont').hidden = !on;
+    if (on) remplirPrio($('s-prio-cont'), S.sel.continents[S.cont], `défaut ${fmt(DEFAUT)}`, v => { S.sel.continents[S.cont] = v; changer(); });
+    const feats = S.pays.features.filter(f => f.properties.continent === S.cont);
+    feats.forEach(f => { f.properties._label = (d) => { const n = niveauPaysAffiche(d.properties.iso); return `${d.properties.nom} · ${n == null ? 'exclu' : fmt(n)}`; }; });
+    carte(el, feats, boxFeature(BOX[S.cont]), d => couleur(niveauPaysAffiche(d.properties.iso)), d => clicPays(d.properties.iso), `Pays de ${CONT[S.cont]}`, d => d.properties.iso === S.iso);
+  }
+  // Unités cliquables du volet 3 : les régions (France : régions = départements regroupés), chacune avec ses codes
+  async function unitesDu(iso) {
+    if (iso === 'FR') {
+      if (!S.fr) S.fr = fetch('geo/regions_fr.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(fc => { redresser(fc); fc.features.forEach(f => { f.properties._codes = f.properties.codes; }); return fc.features; });
+      try { return await S.fr; } catch (e) { delete S.fr; message('Les régions de France ne se sont pas chargées. Rechargez la page.'); return []; }
+    }
+    const regs = await regionsDu(paysDe(iso).properties.continent);
+    const feats = regs.filter(f => f.properties.iso === iso);
+    feats.forEach(f => { f.properties._codes = [f.properties.code]; });
+    return feats;
+  }
+  const nbCoches = (codes) => codes.filter(c => c in S.sel.regions).length;
+  function niveauUnite(codes, iso) {
+    const v = codes.map(c => niveauRegion(c, iso)).filter(x => x != null);
+    return v.length ? Math.max(...v) : null;
+  }
+  function remplirPrio(s, val, parentTxt, onChange, mixte) {
+    s.replaceChildren(new Option(`comme au-dessus (${parentTxt})`, ''), ...NIV.map(n => new Option(fmt(n), String(n))));
+    if (mixte) { const o = new Option('mixte', 'mixte'); o.disabled = true; s.append(o); s.value = 'mixte'; }
+    else s.value = val == null ? '' : String(val);
+    s.onchange = () => onChange(s.value === '' ? null : Number(s.value));
+  }
+  async function dessinerPays() {
+    const el = $('m-pays'), rp = $('regprio');
+    $('r-pays').hidden = !S.iso; $('r-reg').hidden = !S.iso;
+    if (!S.iso) { el.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Choisissez un pays au centre.' })); $('t-pays').textContent = 'Aucun pays choisi'; rp.replaceChildren(); return; }
+    const iso = S.iso, p = paysDe(iso), nom = p.properties.nom, c = p.properties.continent;
+    $('t-pays').textContent = nom;
+    const vise = iso in S.sel.pays;
+    $('c-pays').checked = vise; $('l-pays').classList.toggle('on', vise); $('c-pays-lbl').textContent = `Viser : ${nom}`;
+    $('l-prio-pays').hidden = !vise;
+    const parentP = `${c in S.sel.continents ? 'continent' : 'défaut'} ${fmt(S.sel.continents[c] ?? DEFAUT)}`;
+    if (vise) remplirPrio($('s-prio-pays'), S.sel.pays[iso], parentP, v => { S.sel.pays[iso] = v; changer(); });
+    const feats = await unitesDu(iso);
+    if (S.iso !== iso) return;
+    if (!feats.length) { el.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Pas de régions administratives pour ce pays : il se vise en entier.' })); $('r-reg').hidden = true; rp.replaceChildren(); return; }
+    const main = principal(p);
+    const [[x0, y0], [x1, y1]] = d3.geoBounds(main); const dx = (x1 - x0) * .25, dy = (y1 - y0) * .25;
+    const dans = feats.filter(f => { const [cx, cy] = d3.geoCentroid(f); return cx >= x0 - dx && cx <= x1 + dx && cy >= y0 - dy && cy <= y1 + dy; });
+    const etat = (d) => { const k = nbCoches(d.properties._codes), t = d.properties._codes.length; return k === 0 ? '' : k === t ? ' · cochée' : ` · partielle (${k}/${t})`; };
+    feats.forEach(f => { f.properties._label = (d) => { const n = niveauUnite(d.properties._codes, iso); return `${d.properties.nom} · ${n == null ? 'exclue' : fmt(n)}${etat(d)}`; }; });
+    const vus = dans.length ? dans : feats;
+    carte(el, vus, { type: 'FeatureCollection', features: vus },
+      d => couleur(niveauUnite(d.properties._codes, iso)), d => clicUnite(d.properties._codes), `Régions de ${nom}`, d => nbCoches(d.properties._codes) === d.properties._codes.length);
+    d3.select(el).selectAll('path').classed('partielle', d => { const k = nbCoches(d.properties._codes); return k > 0 && k < d.properties._codes.length; });
+    // priorités des régions cochées
+    const coch = feats.filter(f => nbCoches(f.properties._codes) > 0).sort((a, b) => a.properties.nom.localeCompare(b.properties.nom, 'fr'));
+    const vu = new Set(); const uniq = coch.filter(f => { const k = f.properties._codes.join(); if (vu.has(k)) return false; vu.add(k); return true; });
+    if (!uniq.length) { const h = document.createElement('p'); h.className = 'vide'; h.textContent = vise ? 'Aucune région cochée : tout le pays est visé, à sa priorité.' : ''; rp.replaceChildren(h); return; }
+    const np = niveauPays(iso);
+    const h3 = document.createElement('h3'); h3.textContent = `Priorités des ${uniq.length} région(s) cochée(s)`;
+    const box = document.createElement('div'); box.className = 'box'; const t = document.createElement('table'); const tb = document.createElement('tbody');
+    for (const f of uniq) {
+      const codes = f.properties._codes.filter(c => c in S.sel.regions), tot = f.properties._codes.length;
+      const vals = [...new Set(codes.map(c => S.sel.regions[c]))];
+      const tr = document.createElement('tr');
+      const td = document.createElement('td'); td.className = 'nom';
+      const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = couleur(niveauUnite(f.properties._codes, iso));
+      td.append(sw, document.createTextNode(f.properties.nom + (codes.length < tot ? ` (partielle, ${codes.length}/${tot})` : '')));
+      const tn = document.createElement('td'); tn.className = 'niv'; const s = document.createElement('select'); s.setAttribute('aria-label', `Priorité de ${f.properties.nom}`);
+      remplirPrio(s, vals[0], `pays ${fmt(np)}`, v => { codes.forEach(c => { S.sel.regions[c] = v; }); changer(); }, vals.length > 1);
+      tn.append(s); tr.append(td, tn); tb.append(tr);
+    }
+    t.append(tb); box.append(t); rp.replaceChildren(h3, box);
+  }
+  async function regionsDu(cont) {
+    if (!S.regions[cont]) S.regions[cont] = fetch(`geo/regions_${cont}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(fc => {
+      redresser(fc); fc.features.forEach(f => { S.regIso[f.properties.code] = f.properties.iso; S.regNom[f.properties.code] = f.properties.nom; }); return fc.features;
+    });
+    try { return await S.regions[cont]; } catch (e) { delete S.regions[cont]; message('Les régions de ce continent ne se sont pas chargées. Rechargez la page.'); return []; }
+  }
+
+  // --- actions ---
+  function clicPays(iso) {
+    const sel = S.sel;
+    if (iso in sel.pays && S.iso === iso) { delete sel.pays[iso]; regionsChoisies(iso).forEach(c => delete sel.regions[c]); }
+    else if (!(iso in sel.pays)) sel.pays[iso] = null;
+    S.iso = iso; changer();
+  }
+  function clicUnite(codes) {
+    const sel = S.sel;
+    if (!(S.iso in sel.pays)) sel.pays[S.iso] = null;
+    if (codes.every(c => c in sel.regions)) codes.forEach(c => delete sel.regions[c]);
+    else codes.forEach(c => { if (!(c in sel.regions)) sel.regions[c] = null; });
+    changer();
+  }
+  $('c-cont').addEventListener('change', (e) => { if (e.target.checked) S.sel.continents[S.cont] = null; else delete S.sel.continents[S.cont]; changer(); });
+  $('c-pays').addEventListener('change', (e) => { if (e.target.checked) S.sel.pays[S.iso] = null; else { delete S.sel.pays[S.iso]; regionsChoisies(S.iso).forEach(c => delete S.sel.regions[c]); } changer(); });
+  $('tout-reg').addEventListener('click', async () => {
+    const units = await unitesDu(S.iso);
+    if (!(S.iso in S.sel.pays)) S.sel.pays[S.iso] = null;
+    units.forEach(f => f.properties._codes.forEach(c => { if (!(c in S.sel.regions)) S.sel.regions[c] = null; })); changer();
+  });
+  $('aucune-reg').addEventListener('click', () => { regionsChoisies(S.iso).forEach(c => delete S.sel.regions[c]); changer(); });
+
+  // --- classement des zones visées (lecture ; les priorités se changent dans le volet 3) ---
+  function dessinerListe() {
+    const box = $('liste'); const sel = S.sel; const blocs = [];
+    const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    for (const c of Object.keys(CONT)) {
+      const paysC = Object.keys(sel.pays).filter(i => paysDe(i)?.properties.continent === c);
+      const toutCont = c in sel.continents && !paysC.length;
+      if (!paysC.length && !toutCont) continue;
+      const g = mk('div', 'grp'); g.append(mk('h3', '', CONT[c]));
+      const t = mk('table'); const tb = mk('tbody');
+      if (toutCont) {
+        const n = sel.continents[c] ?? DEFAUT; const tr = mk('tr', 'clic');
+        const td = mk('td', 'nom'); const sw = mk('span', 'sw'); sw.style.background = couleur(n); td.append(sw, document.createTextNode('Tout le continent'));
+        tr.append(td, mk('td', 'prio-v', fmt(n)), mk('td', 'det', `${S.pays.features.filter(f => f.properties.continent === c).length} pays`));
+        tr.addEventListener('click', () => { S.cont = c; S.iso = null; tout(); $('p-cont').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+        tb.append(tr);
+      }
+      const rows = paysC.map(iso => {
+        const np = niveauPays(iso), regs = regionsChoisies(iso);
+        const lv = regs.length ? regs.map(k => sel.regions[k] ?? np) : [np];
+        return { iso, nom: paysDe(iso).properties.nom, max: Math.max(...lv), min: Math.min(...lv), nreg: regs.length };
+      }).sort((a, b) => b.max - a.max || b.min - a.min || a.nom.localeCompare(b.nom, 'fr'));
+      for (const r of rows) {
+        const tr = mk('tr', 'clic' + (r.iso === S.iso ? ' sel' : ''));
+        const td = mk('td', 'nom'); const sw = mk('span', 'sw'); sw.style.background = couleur(r.max); td.append(sw, document.createTextNode(r.nom));
+        tr.append(td, mk('td', 'prio-v', r.max === r.min ? fmt(r.max) : `${fmt(r.min)} à ${fmt(r.max)}`), mk('td', 'det', r.nreg ? `${r.nreg} subdivision(s) cochée(s)` : 'tout le pays'));
+        tr.title = `Ouvrir ${r.nom} dans le volet 3`;
+        tr.addEventListener('click', () => { S.cont = c; S.iso = r.iso; tout(); $('p-pays').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+        tb.append(tr);
+      }
+      t.append(tb); g.append(t); blocs.push(g);
+    }
+    if (!blocs.length) blocs.push(mk('p', 'vide', 'Aucune zone visée : cliquez un continent puis ses pays.'));
+    box.replaceChildren(...blocs);
+  }
+
+  // --- état, sauvegarde ---
+  const egal = (a, b) => JSON.stringify(normal(a)) === JSON.stringify(normal(b));
+  function normal(s) { const o = {}; for (const k of ['continents', 'pays', 'regions']) o[k] = Object.fromEntries(Object.entries(s[k] || {}).sort()); return o; }
+  function statut(txt, dirty) { const e = $('status'); e.textContent = txt; e.classList.toggle('dirty', !!dirty); }
+  function message(t) { const m = $('msg'); m.textContent = t; m.hidden = !t; }
+  function changer() {
+    const dirty = !egal(S.sel, S.base);
+    $('sauver').disabled = !dirty || !S.db; $('annuler').disabled = !dirty;
+    if (dirty) statut(S.db ? 'Modifications non sauvegardées.' : 'Modifications non sauvegardées ; la sauvegarde n\'est pas disponible dans cette vue.', true);
+    else statut(S.etat || '');
+    tout();
+  }
+  function tout() { dessinerMonde(); dessinerContinent(); dessinerPays(); dessinerListe(); }
+  $('annuler').addEventListener('click', () => { S.sel = clone(S.base); changer(); });
+  // Fermer : reporte la géographie sauvegardée dans criteres.yaml, puis le mod pipeline demande à Claude
+  // d'actualiser la carte du tableau de bord et de l'ouvrir. Sans le mod (hors app Claude de l'ordinateur), le lien ouvre
+  // simplement le tableau de bord. Changements non sauvegardés : un premier clic prévient, le second ferme sans eux.
+  let fermerArme = false, fermerDirect = false, enCours = false;
+  $('fermer').addEventListener('click', async (ev) => {
+    if (S.sel && S.base && !egal(S.sel, S.base) && !fermerArme) {
+      ev.preventDefault(); fermerArme = true;
+      message('Des changements ne sont pas sauvegardés. Cliquez « Sauvegarder », ou de nouveau « Fermer » pour revenir au tableau de bord sans eux.');
+      setTimeout(() => { fermerArme = false; }, 8000);
+      return;
+    }
+    // Sauvegarde déjà reportée dans criteres.yaml (cas normal) : le lien s'ouvre tout de suite, la carte relit les zones.
+    const reporte = S.base && S.base.sauvegarde_le && S.base.sauvegarde_le === S.appliqueLe;
+    if (fermerDirect || reporte || !S.mcp || !S.db) return;
+    // Sinon : reporter d'abord, puis un clic de plus ouvre le tableau de bord à jour.
+    ev.preventDefault();
+    if (enCours) return;
+    enCours = true; const lien = $('fermer'); lien.setAttribute('aria-disabled', 'true'); lien.style.opacity = '.5';
+    statut('Report dans criteres.yaml…'); message('');
+    const doc = { ...normal(S.base), sauvegarde_le: S.base.sauvegarde_le || new Date().toISOString() };
+    let rep = null, err = null;
+    try { rep = (await S.mcp.callTool('host:pipeline-geo', 'geo_appliquer', { selection: doc })).payload; } catch (e) { err = e; }
+    if (rep && typeof rep === 'string') { try { rep = JSON.parse(rep); } catch (e) { /* texte brut */ } }
+    enCours = false; lien.removeAttribute('aria-disabled'); lien.style.opacity = ''; fermerDirect = true;
+    if (rep && rep.ok) {
+      try { await S.db.doc('geo/applique').set({ ...doc, source: 'criteres.yaml (bouton Fermer)' }); S.appliqueLe = doc.sauvegarde_le; } catch (e) { /* relu au prochain chargement */ }
+      S.etat = `criteres.yaml à jour${rep.inchange ? ' (inchangé)' : ''}.`; statut(S.etat);
+      lien.textContent = 'Ouvrir les paramètres';
+      message('criteres.yaml est à jour. Cliquez « Ouvrir les paramètres » : la carte du tableau de bord affichera ces zones.');
+    } else {
+      statut('Report impossible.', true);
+      message(`${rep && rep.erreur ? 'Le pipeline a refusé : ' + rep.erreur : err && err.code === 'cancelled' ? 'Report annulé.' : 'Le serveur pipeline-geo n\'a pas répondu (app Claude de l'ordinateur, dossier du dépôt ouvert ?).'}${codeErr(err)} Cliquez de nouveau « Fermer » pour ouvrir le tableau de bord sans report.`);
+    }
+  });
+  $('sauver').addEventListener('click', async () => {
+    const b = $('sauver'); b.disabled = true; statut('Sauvegarde…');
+    const doc = { ...normal(S.sel), sauvegarde_le: new Date().toISOString() };
+    const quand = new Date(doc.sauvegarde_le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+    try {
+      await S.db.doc('geo/selection').set(doc);
+      S.base = clone(doc); message('');
+      // Report immédiat dans criteres.yaml par le mod pipeline (app Claude sur l'ordinateur seulement)
+      statut('Sauvegardé ; report dans criteres.yaml…');
+      const mcp = window.claude ? await window.claude.use('mcp') : null;
+      let rep = null, err = null;
+      if (mcp) {
+        try { rep = (await mcp.callTool('host:pipeline-geo', 'geo_appliquer', { selection: doc })).payload; }
+        catch (e) { err = e; }
+      }
+      if (rep && typeof rep === 'string') { try { rep = JSON.parse(rep); } catch (e) { /* texte brut */ } }
+      if (rep && rep.ok) {
+        await S.db.doc('geo/applique').set({ ...doc, source: 'criteres.yaml (bouton Sauvegarder)' });
+        S.appliqueLe = doc.sauvegarde_le;
+        S.etat = `Sauvegardé et reporté dans criteres.yaml le ${quand}${rep.inchange ? ' (aucun changement)' : ''}.`;
+      } else {
+        S.etat = `Sauvegardé le ${quand}, pas encore reporté dans criteres.yaml : ce sera fait au prochain /pipeline sync.`;
+        const pourquoi = rep && rep.erreur ? `le pipeline a refusé : ${rep.erreur}` :
+          !mcp || (err && (err.code === 'server_not_connected' || err.code === 'not_in_manifest')) ? 'le report direct ne marche que dans l\'app Claude de votre PC, avec le dossier du dépôt ouvert' :
+          err && err.code === 'cancelled' ? 'le report a été annulé' : 'le pipeline n\'a pas répondu';
+        message(`Choix sauvegardés, mais ${pourquoi}${codeErr(err)}.`);
+      }
+      majConn(); changer();
+    } catch (e) {
+      b.disabled = false;
+      statut('La sauvegarde a échoué.', true);
+      message(e && e.code === 'invalid_argument' ? 'Vous n\'avez pas le droit de modifier cette page : seuls ses éditeurs peuvent sauvegarder.' : 'La sauvegarde a échoué (connexion ?). Vos changements sont toujours à l\'écran : réessayez.');
+    }
+  });
+
+  // --- connexion au serveur local pipeline-geo : état, autorisation, réglages ---
+  const HOST = 'host:pipeline-geo';
+  const TXT = { granted: ['autorisé', 'ok'], prompt: ['à autoriser (cliquez « Autoriser » ou sauvegardez : l\'app demandera)', ''], denied: ['refusé pour cette page', 'ko'], unavailable: ['indisponible ici : ouvrez cette page dans l\'app Claude de votre PC', 'ko'] };
+  async function majConn() {
+    const perms = window.claude ? await window.claude.use('permissions') : null;
+    let st = 'unavailable';
+    if (perms && S.mcp) st = await perms.state(`mcp:${HOST}`).catch(() => 'unavailable');
+    const [t, cls] = TXT[st] || TXT.unavailable; const e = $('conn-etat'); e.textContent = t; e.className = cls;
+    $('conn-autoriser').hidden = st !== 'prompt';
+    $('conn-reglages').hidden = !(st === 'denied' || st === 'unavailable') || !perms;
+    S.perms = perms;
+  }
+  $('conn-autoriser').addEventListener('click', async () => { if (S.perms) { await S.perms.request([`mcp:${HOST}`]).catch(() => null); majConn(); } });
+  $('conn-reglages').addEventListener('click', async () => {
+    if (!S.perms) return;
+    try { await S.perms.manage(); } catch (e) { message('Le panneau ne s\'est pas ouvert : utilisez le menu Autorisations de cette page.'); }
+    majConn();
+  });
+  const codeErr = (err) => err ? ` (code : ${err.code || 'inconnu'}${err.message ? ' – ' + String(err.message).slice(0, 160) : ''})` : '';
+
+  async function demarrer() {
+    S.regIso = {}; S.regNom = {};
+    try {
+      const r = await fetch('geo/pays.json'); if (!r.ok) throw new Error(r.status);
+      S.pays = redresser(await r.json());
+    } catch (e) { statut('Les cartes ne se sont pas chargées. Rechargez la page.', true); return; }
+    S.sel = vide(); S.base = vide(); tout();
+    const db = window.claude ? await window.claude.use('db') : null;
+    S.db = db;
+    S.mcp = window.claude ? await window.claude.use('mcp') : null;
+    majConn();
+    if (!db) { statut('Lecture seule : la sauvegarde n\'est pas disponible dans cette vue.'); return; }
+    try {
+      const [s, a] = await Promise.all([db.doc('geo/selection').get(), db.doc('geo/applique').get()]);
+      const src = s.exists ? s.data() : a.exists ? a.data() : null;
+      const ap = a.exists ? a.data() : null;
+      if (src) {
+        S.base = { ...vide(), ...clone(src) };
+        for (const g of ['continents', 'pays', 'regions']) for (const k in S.base[g]) {
+          const v = S.base[g][k];
+          if (v === 0) delete S.base[g][k]; else if (v in ANCIENS) S.base[g][k] = ANCIENS[v];
+        }
+        S.sel = clone(S.base);
+      }
+      S.appliqueLe = ap?.sauvegarde_le || '';
+      const quand = (iso) => iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+      S.etat = !src ? 'Aucune zone enregistrée.' : s.exists && s.data().sauvegarde_le !== S.appliqueLe
+        ? `Sauvegardé le ${quand(s.data().sauvegarde_le)}, pas encore reporté dans criteres.yaml (au prochain /pipeline sync).`
+        : `Identique à criteres.yaml${S.appliqueLe ? ` (sauvegarde du ${quand(S.appliqueLe)})` : ''}.`;
+      // charger les noms des régions cochées pour la liste
+      const conts = new Set(Object.keys(S.sel.pays).map(i => paysDe(i)?.properties.continent).filter(Boolean));
+      await Promise.all([...conts].map(regionsDu));
+      changer();
+    } catch (e) { statut('Les zones enregistrées ne se sont pas chargées. Rechargez la page.', true); }
+  }
+  demarrer();
+})();
+</script>
+
+</body></html>

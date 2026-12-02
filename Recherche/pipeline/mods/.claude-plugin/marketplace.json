@@ -1,0 +1,7 @@
+{
+  "name": "recherche-emploi-local",
+  "owner": { "name": "recherche-emploi" },
+  "plugins": [
+    { "name": "pipeline", "source": "./pipeline", "description": "Pipeline de recherche de poste : panneau, commandes, agents, skill pipeline-emploi" }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "_lisez_moi": "Copier en utilisateur.json (non versionné) et remplir. Lu par scripts/pipeline.py et le mod pipeline.",
+  "nom_complet": "Prénom Nom",
+  "nom_famille": "Nom",
+  "initiales": "PN",
+  "email": "vous@example.com",
+  "presentation": "ex. chef de projet informatique",
+  "tracker": "Recherche_Tracker.xlsx",
+  "tableau_de_bord_url": "",
+  "gmail_libelle_recrutement": "",
+  "orthographes": [
+    {
+      "correct": "Exemple",
+      "fautes": "egzemple|exemplle"
+    }
+  ],
+  "cloture": "Cordialement",
+  "regles_redaction": [
+    "Exemple : pas de tutoiement"
+  ],
+  "formules_interdites": [],
+  "fuseau": "",
+  "typographie_courrier": false,
+  "titres_qualificatifs": [],
+  "domaines_mail_perso": [],
+  "nombres_autorises": [],
+  "sources_veille": [],
+  "serveurs_gmail": [],
+  "pays_alias": {},
+  "lieux_francophones": []
+}

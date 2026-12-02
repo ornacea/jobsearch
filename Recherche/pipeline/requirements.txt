@@ -1,0 +1,4 @@
+# Dépendances Python du pipeline (py -3 -m pip install --user -r Recherche/pipeline/requirements.txt)
+openpyxl>=3.1,<4    # export du tracker Excel (sync)
+PyYAML>=6,<7        # criteres.yaml (score, geo-apply)
+# Facultatif, consultation de la base en lecture seule : datasette==0.65.6 (voir pipeline/datasette/)

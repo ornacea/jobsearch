@@ -1,0 +1,21 @@
+# Dépôt recherche-emploi : seuls le pipeline, les skills et les références sont versionnés.
+# Tout le reste (CV, profil, historique des emplois, candidatures, veille, archives) reste hors de git.
+/*
+!/.gitignore
+!/CLAUDE.md
+!/README.md
+!/bump_version.py
+!/CHANGELOG.md
+!/.github/
+!/.gitattributes
+!/.claude/
+/.claude/*
+!/.claude/skills/
+!/.claude/references/
+!/.claude/settings.example.json
+# Données personnelles (modèles *.example.md versionnés à la place)
+/.claude/references/story-bank.md
+/.claude/references/voice-profile.md
+!/Recherche/
+/Recherche/*
+!/Recherche/pipeline/

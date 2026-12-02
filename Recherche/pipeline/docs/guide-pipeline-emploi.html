@@ -1,0 +1,469 @@
+<title>Guide du pipeline emploi</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky table of contents on the left (chips on phones), one reading column on the right; search at the top filters every block in place */
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --fg: #17202b;
+  --muted: #5a6676;
+  --line: #dbe1e9;
+  --accent: #2b4f8f;
+  --accent-soft: #e6ecf7;
+  --chip: #edf0f5;
+  --stop: #8a4a0f;
+  --stop-soft: #f8ecdd;
+  --ok: #1d6b44;
+  --bad: #a23a2c;
+  --mark: #fff1a8;
+  --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151b; --surface: #181e26; --fg: #e4e9f0; --muted: #98a3b2; --line: #29323e;
+    --accent: #8fb0ee; --accent-soft: #1e2b42; --chip: #222a35; --stop: #e8b27a; --stop-soft: #3a2a1b;
+    --ok: #7fcfa2; --bad: #f09a8d; --mark: #5a4d12; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151b; --surface: #181e26; --fg: #e4e9f0; --muted: #98a3b2; --line: #29323e;
+  --accent: #8fb0ee; --accent-soft: #1e2b42; --chip: #222a35; --stop: #e8b27a; --stop-soft: #3a2a1b;
+  --ok: #7fcfa2; --bad: #f09a8d; --mark: #5a4d12; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.55; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.25; }
+h1 { font-size: clamp(1.75rem, 4vw, 2.3rem); }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; }
+a { color: var(--accent); }
+code, kbd { font-family: var(--font-mono); font-size: .86em; }
+p code, li code, td code, dd code { background: var(--chip); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.shell { max-width: 1180px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 40px; }
+@media (max-width: 860px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+
+/* Table of contents */
+.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; display: grid; gap: 4px; font-size: .95rem; }
+.toc .lbl { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+.toc a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-left: 2px solid var(--line); }
+.toc a:hover { color: var(--fg); }
+.toc a.on { color: var(--fg); border-left-color: var(--accent); font-weight: 700; }
+@media (max-width: 860px) {
+  .toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; overflow-x: auto; gap: 6px; padding-block: 8px; margin-inline: -4px; }
+  .toc .lbl { display: none; }
+  .toc a { white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; }
+  .toc a.on { border-color: var(--accent); }
+}
+
+main { display: grid; gap: 48px; min-width: 0; }
+section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 24px; }
+.sec-head { display: grid; gap: 4px; }
+.sec-head p { color: var(--muted); max-width: 68ch; }
+
+/* Header */
+.top { display: grid; gap: 14px; }
+.top .lede { color: var(--muted); max-width: 62ch; font-size: 1.05rem; }
+.search { position: relative; max-width: 40rem; }
+.search input { width: 100%; font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 12px 40px; }
+.search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); }
+.search .hint { font-size: .85rem; color: var(--muted); margin-top: 6px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .95rem; }
+
+/* Start */
+.start { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.start li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 6px; align-content: start; counter-increment: s; min-width: 0; }
+.start li::before { content: counter(s); font-family: var(--font-mono); font-size: .8rem; color: var(--accent); }
+.start li b { font-size: 1.02rem; }
+.start li span { color: var(--muted); font-size: .95rem; }
+
+/* Flow */
+.flow { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.flow ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(7.5rem, 1fr)); gap: 0; min-width: 52rem; }
+.flow li { position: relative; padding: 0 10px; display: grid; gap: 4px; align-content: start; }
+.flow li + li::before { content: ""; position: absolute; left: -6px; top: 12px; width: 12px; height: 2px; background: var(--line); }
+.flow .stage { font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); justify-self: start; font-size: .9rem; }
+.flow .cmd { font-family: var(--font-mono); font-size: .8rem; }
+.flow .what { color: var(--muted); font-size: .85rem; }
+.exits { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: .9rem; color: var(--muted); }
+.exits b { color: var(--fg); }
+
+/* Commands */
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters button { font: inherit; font-size: .9rem; cursor: pointer; color: var(--fg); background: var(--chip); border: 1px solid transparent; border-radius: 999px; padding: 3px 12px; }
+.filters button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.cmds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 12px; }
+.cmd-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; min-width: 0; }
+.cmd-card.daily { border-color: var(--accent); }
+.cmd-card .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cmd-card .when { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); text-align: right; }
+.cmd-card p { font-size: .95rem; }
+.stop { font-size: .85rem; color: var(--stop); background: var(--stop-soft); border-radius: 6px; padding: 3px 8px; justify-self: start; }
+.copy { display: flex; align-items: center; gap: 8px; border-top: 1px dashed var(--line); padding-top: 8px; min-width: 0; }
+.copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--accent); }
+.copy button { font: inherit; font-size: .8rem; cursor: pointer; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 2px 9px; flex: none; }
+.copy button:hover { color: var(--fg); border-color: var(--muted); }
+
+/* Panels, lists, tables */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 12px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.panel ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: .94rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+th { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--chip); font-weight: 700; white-space: nowrap; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.yes { color: var(--ok); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+.w { display: inline-block; height: 8px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 8px; }
+
+/* FAQ */
+.faq { display: grid; gap: 8px; }
+.faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.faq summary { cursor: pointer; font-weight: 700; }
+.faq details p { margin-top: 8px; color: var(--fg); max-width: 72ch; }
+
+.empty { color: var(--muted); padding: 8px 0; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; }
+footer { color: var(--muted); font-size: .88rem; border-top: 1px solid var(--line); padding-top: 16px; }
+@media (prefers-reduced-motion: no-preference) { .filters button, .copy button, .toc a { transition: background-color .15s, border-color .15s, color .15s; } }
+</style>
+
+<div class="shell">
+  <nav class="toc" aria-label="Sommaire">
+    <span class="lbl">Sommaire</span>
+    <a href="#demarrer">Démarrer</a>
+    <a href="#parcours">Parcours d'une offre</a>
+    <a href="#commandes">Commandes</a>
+    <a href="#automatique">Ce qui est automatique</a>
+    <a href="#garde-fous">Garde-fous</a>
+    <a href="#ciblage">Ciblage et score</a>
+    <a href="#fichiers">Où est quoi</a>
+    <a href="#skills">Skills et agents</a>
+    <a href="#depannage">Dépannage</a>
+  </nav>
+
+  <main>
+    <header class="top">
+      <h1>Guide du pipeline emploi</h1>
+      <p class="lede">Une commande suffit au quotidien : <code>/recherche-emploi</code>. Claude prépare tout, s'arrête à chaque décision et n'envoie rien sans ton « Oui, une fois ».</p>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Chercher : relance, Gmail, CV, score, tracker…" autocomplete="off" aria-label="Chercher dans le guide">
+        <p class="hint" id="count">Tape un mot : seules les commandes, règles, fichiers et réponses qui le contiennent restent affichés.</p>
+      </div>
+      <div class="links">
+                        <a href="http://127.0.0.1:8001/pipeline" target="_blank" rel="noopener">Base du pipeline (Datasette, sur l'ordinateur) ↗</a>
+        <span>Dépôt : <code>recherche-emploi</code></span>
+      </div>
+    </header>
+
+    <section id="demarrer">
+      <div class="sec-head"><h2>Démarrer</h2><p>Trois gestes, dans cet ordre, chaque jour.</p></div>
+      <ol class="start">
+        <li class="f"><b>Ouvrir une session à la racine du dépôt</b><span>Dans l'app Claude, onglet Code, dossier racine du dépôt (la racine, pas un sous-dossier) : c'est là que vivent les skills, le plugin et la mémoire.</span></li>
+        <li class="f"><b>Taper /recherche-emploi</b><span>Export du tracker, réponses Gmail, relances dues, prochaine étape de chaque offre, puis prospection et évaluation des nouvelles offres.</span></li>
+        <li class="f"><b>Décider aux arrêts</b><span>Claude s'arrête sur chaque décision : GO ou NO-GO, relecture du CV, envoi d'un message. Réponds, il enchaîne.</span></li>
+      </ol>
+    </section>
+
+    <section id="parcours">
+      <div class="sec-head"><h2>Parcours d'une offre</h2><p>Les étapes du tracker, dans l'ordre. Sous chaque étape, la commande qui la fait avancer ; le panneau la propose en bouton « À lancer ».</p></div>
+      <div class="flow">
+        <ol>
+          <li><span class="stage">Prospect</span><span class="cmd">/prospecter</span><span class="what">Offre trouvée, passée au préfiltre</span></li>
+          <li><span class="stage">Évalué</span><span class="cmd">/evaluer</span><span class="what">Score /100 et verdict ; ton GO la fait avancer</span></li>
+          <li><span class="stage">CV prêt</span><span class="cmd">/postuler</span><span class="what">CV et lettre adaptés, contrôlés, relus</span></li>
+          <li><span class="stage">Contacté</span><span class="cmd">/contacter · /envoyer</span><span class="what">Recruteur ou hiring manager contacté avant de postuler, un envoi validé à la fois</span></li>
+          <li><span class="stage">Candidaté</span><span class="cmd">/remplir</span><span class="what">Formulaire rempli jusqu'au bouton final ; enveloppe grise = contacté, verte = réponse reçue</span></li>
+          <li><span class="stage">Entretien</span><span class="cmd">/prep</span><span class="what">Carte mentale, pitch, STAR, plan 90 jours</span></li>
+          <li><span class="stage">Offre</span><span class="cmd">—</span><span class="what">Proposition reçue</span></li>
+        </ol>
+        <div class="exits">
+          <span><b>Refus</b> : candidature ou entretien sans suite.</span>
+          <span><b>Écartée</b> : offre non candidatée (NO-GO, préfiltre, ou ta décision).</span>
+          <span><b>Relances</b> : J+5, J+10 et J+20 après la candidature, avec <code>/relances</code>.</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="commandes">
+      <div class="sec-head"><h2>Commandes</h2><p>Bordure bleue : commandes du quotidien. Le pavé orangé dit où la commande s'arrête pour ta validation. <code>&lt;id&gt;</code> = le numéro de l'offre (colonne # du tracker, affiché sur chaque carte du tableau de bord).</p></div>
+      <div class="filters" role="group" aria-label="Filtrer les commandes">
+        <button type="button" data-g="all" aria-pressed="true">Toutes</button>
+        <button type="button" data-g="jour" aria-pressed="false">Chaque jour</button>
+        <button type="button" data-g="offre" aria-pressed="false">Une offre</button>
+        <button type="button" data-g="semaine" aria-pressed="false">Chaque semaine</button>
+        <button type="button" data-g="phrase" aria-pressed="false">En phrases</button>
+      </div>
+      <div class="cmds" id="cmds"></div>
+      <p class="empty" id="cmds-empty" hidden>Aucune commande ne correspond à ta recherche.</p>
+    </section>
+
+    <section id="automatique">
+      <div class="sec-head"><h2>Ce qui est automatique</h2><p>Ce qui tourne sans que tu le demandes, et ce que ça produit.</p></div>
+      <div class="cols">
+        <div class="panel f"><h3>Veille quotidienne</h3><p>Des tâches du Planificateur Windows (passes du matin et du soir) cherchent les offres des 72 dernières heures selon <code>criteres.yaml</code>, écartent celles déjà vues et les notent ; aucun mail, le rapport est la seule sortie. Rapport : <code>Recherche/Veille/veille-&lt;date&gt;.md</code>. Consignes : <code>Veille/consignes-veille.md</code>.</p></div>
+        <div class="panel f"><h3>Au démarrage d'une session</h3><p>Panneau « Pipeline » ouvert, toast des relances en retard, des entretiens sous 48 h et des réponses à décider, contrôle de Gmail (barre « Gmail ✓ » ou « ✗ »). S'il y a des relances dues, un bouton <code>/relances</code> apparaît une fois par jour.</p></div>
+        <div class="panel f"><h3>Étape suivante proposée</h3><p>Quand une offre change d'étape, la commande suivante s'affiche dans « À lancer ». Rien ne part seul. <code>/pipeline auto on</code> la lance sans clic ; <code>auto off</code> (défaut) revient aux propositions.</p></div>
+        <div class="panel f"><h3>Tableau de bord</h3><p>Mis à jour une fois à la fin de <code>/pipeline sync</code>, <code>/recherche-emploi</code>, <code>/reponses</code> ou <code>/stats</code>. Onglets Aujourd'hui, Cette semaine (entretiens avec compte à rebours et documents de préparation, relances de la semaine, entretiens à débriefer), Tâches, Pipeline actif (fiche par offre avec radar des critères), Performance (entonnoir, sankey), Toutes les offres, Paramètres (carte des zones).</p></div>
+        <div class="panel f"><h3>Base et tracker Excel</h3><p>Depuis la version 0.3.0, tout est dans la base <code>pipeline.db</code> (SQLite). Le tracker Excel n'en est qu'un export protégé, régénéré par <code>sync</code> seulement si quelque chose a changé : il se lit, se filtre et se trie, mais ne se modifie pas. Pour changer une offre, dis-le à Claude.</p></div>
+        <div class="panel f"><h3>Sauvegardes et versions</h3><p>Copie de la base une fois par jour et du tracker avant chaque export (20 gardées, <code>pipeline/backups/</code>). Chaque version du pipeline (<code>bump_version.py</code>) est testée, notée dans <code>CHANGELOG.md</code>, taggée et poussée sur le dépôt privé GitHub, où les tests repassent à chaque envoi.</p></div>
+        <div class="panel f"><h3>Géographie</h3><p>Les zones visées et leurs priorités se règlent dans l'éditeur Géographie. « Sauvegarder » les reporte aussitôt dans <code>criteres.yaml</code> (copie gardée dans <code>backups/</code>) ; « Fermer » ramène aux paramètres du tableau de bord, dont la carte se met à jour.</p></div>
+        <div class="panel f"><h3>Préfiltre sans modèle</h3><p>Avant toute évaluation, le script écarte les offres hors pays, hors langue, au-delà du seuil de candidats, aux titres hors cible ou sous le plancher de salaire. Aucun token dépensé.</p></div>
+      </div>
+    </section>
+
+    <section id="garde-fous">
+      <div class="sec-head"><h2>Garde-fous</h2><p>Ce que Claude ne fait jamais, ou seulement avec ton accord.</p></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Règle</th><th>Concrètement</th></tr></thead>
+        <tbody>
+          <tr class="f"><td>Une confirmation par action externe</td><td>Mail, demande de connexion, InMail, soumission, événement Agenda : texte exact et destinataire affichés, puis « Oui, une fois ». 10 actions au plus par session. Un « oui » tapé dans le chat vaut 10 minutes et un seul envoi.</td></tr>
+          <tr class="f"><td>Aucun fait inventé</td><td>Chiffres, titres et diplômes viennent de la story-bank, de <code>Modeles_CV.md</code> et de <code>career_profile.md</code>. Absent : laissé de côté ou demandé. <code>pipeline.py check</code> contrôle chaque CV et lettre.</td></tr>
+          <tr class="f"><td>Faits verrouillés</td><td>Effectifs, chiffres d'affaires, diplômes et dates de projets : exactement ceux de <code>Modeles_CV.md</code> et de <code>career_profile.md</code>. Sections imposées par <code>Modeles_CV.md</code>.</td></tr>
+          <tr class="f"><td>Confidentialité</td><td>Les limites notées dans la Story Bank (§9 Off limits) sont respectées partout ; pas de rémunération actuelle dans le tracker, les notes ou un message.</td></tr>
+          <tr class="f"><td>Décisions</td><td>Claude propose, tu tranches : changement d'étape, offre écartée, fourchette de salaire, version publiée. Une offre en Entretien ou Offre n'est jamais écartée sans ta demande.</td></tr>
+          <tr class="f"><td>Jamais</td><td>Mot de passe saisi, compte créé, CAPTCHA, numéro d'identité ou de carte.</td></tr>
+          <tr class="f"><td>Style</td><td>Le profil de voix (<code>voice-profile.md</code>) fixe formules d'appel et de clôture ; formules interdites dans <code>utilisateur.json</code>. Relances simples et directes.</td></tr>
+          <tr class="f"><td>Modèle le moins cher d'abord</td><td>Messages courts rédigés par haiku, puis sonnet ou opus seulement si un contrôle échoue. Prospecteur, vérificateur et veilleur Gmail en haiku ; évaluateur et rédacteur de CV en sonnet.</td></tr>
+          <tr class="f"><td>LinkedIn</td><td>20 offres au plus par prospection, envoi par Chrome au rythme humain, pas de second message avant une réponse.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="ciblage">
+      <div class="sec-head"><h2>Ciblage et score</h2><p>Grille de <code>Recherche/pipeline/criteres.yaml</code>, Seuils GO et À discuter réglés dans criteres.yaml. Un seul éliminatoire donne NO-GO. Bonus possible si le package confirmé dépasse nettement ta rémunération actuelle.</p></div>
+      <div class="cols">
+        <div class="tbl"><table>
+          <thead><tr><th>Critère</th><th class="num">Poids</th></tr></thead>
+          <tbody>
+            <tr class="f"><td>Poste visé (intitulé et niveau)</td><td class="num"><span class="w" style="width:50px"></span>25</td></tr>
+            <tr class="f"><td>Secteur (secteurs prioritaires de criteres.yaml)</td><td class="num"><span class="w" style="width:40px"></span>20</td></tr>
+            <tr class="f"><td>Géographie et droit au travail</td><td class="num"><span class="w" style="width:30px"></span>15</td></tr>
+            <tr class="f"><td>Taille de l'entité ou de l'équipe confiée, pas celle de l'entreprise</td><td class="num"><span class="w" style="width:20px"></span>10</td></tr>
+            <tr class="f"><td>Séniorité et rémunération (fixe et variable au-dessus des seuils de criteres.yaml)</td><td class="num"><span class="w" style="width:20px"></span>10</td></tr>
+            <tr class="f"><td>Exigences couvertes par tes sources</td><td class="num"><span class="w" style="width:20px"></span>10</td></tr>
+            <tr class="f"><td>Type d'entreprise</td><td class="num"><span class="w" style="width:10px"></span>5</td></tr>
+            <tr class="f"><td>Concurrence (nombre de candidats ; approche directe : 0,5 à 1)</td><td class="num"><span class="w" style="width:10px"></span>5</td></tr>
+          </tbody>
+        </table></div>
+        <div class="panel f">
+          <h3>Zones</h3>
+          <ul>
+            <li>Réglées dans l'éditeur Géographie : <b>Prioritaire</b> (1), <b>Souhaitable</b> (0,8), <b>Acceptable</b> (0,4) ; non coché = exclu.</li>
+            <li>La note de géographie d'une offre est le niveau de la zone la plus précise qui contient le lieu du poste, multiplié par 1 sans visa, 0,8 avec un sponsor possible, 0,4 si les démarches sont à faire seul.</li>
+            <li>Lieu ambigu (abréviation d'État ou de pays) : vérifié dans le texte de l'offre.</li>
+          </ul>
+          <h3>Éliminatoires</h3>
+          <ul>
+            <li>Zones géographiques exclues dans criteres.yaml.</li>
+            <li>Les éliminatoires de <code>criteres.yaml</code> (ex. type de contrat, habilitation exigée, langue de travail non pratiquée).</li>
+            <li>Trop de candidats (seuil de criteres.yaml) ; question de présélection à laquelle la réponse honnête est non ; formulaire réservé à un pays ou code postal local obligatoire.</li>
+            <li>Préfiltre sans modèle : langues acceptées, salaire affiché sous le minimum de criteres.yaml, pays et titres exclus.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="fichiers">
+      <div class="sec-head"><h2>Où est quoi</h2><p>Tout vit à la racine du dépôt, en un seul exemplaire. En cas de contradiction, <code>CV/SOURCES.md</code> tranche.</p></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Fichier ou dossier</th><th>Rôle</th><th>Modifier ?</th></tr></thead>
+        <tbody>
+          <tr class="f"><td><code>Recherche/pipeline/pipeline.db</code></td><td>Source unique : offres, relances, entretiens, réponses, journal (SQLite)</td><td class="no">Non : par Claude ; lecture dans Datasette</td></tr>
+          <tr class="f"><td><code>Recherche/</code> : tracker Excel (clé <code>tracker</code> de <code>utilisateur.json</code>)</td><td>Export de la base, protégé (filtres et tri permis)</td><td class="no">Non, lecture seule</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/criteres.yaml</code></td><td>Critères, poids, seuils, éliminatoires, préfiltre</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/cibles.yaml</code></td><td>Entreprises suivies et cabinets de chasse</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>CV/SOURCES.md</code></td><td>Quelle source fait foi sur quoi</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>CV/Modeles_CV.md</code></td><td>CV de base par type de poste, faits verrouillés</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>CV/career_profile.md</code></td><td>Profil condensé, lu à l'évaluation</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>.claude/references/story-bank.md</code></td><td>Tous tes faits, chiffres et limites de confidentialité</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>.claude/references/voice-profile.md</code></td><td>Ta voix et tes règles d'écriture</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>Recherche/Candidatures/&lt;Entreprise&gt;/</code></td><td>CV, lettres et cartes mentales envoyés</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/drafts/&lt;id&gt;/</code></td><td>Offre, évaluation, matrice, messages préparés</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>Recherche/Veille/</code></td><td>Rapports de veille, offres déjà vues, consignes</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/state.json</code></td><td>Miroir des offres actives, lu par le panneau</td><td class="no">Non, script seulement</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/backups/</code></td><td>Base (1 par jour), tracker (avant chaque export), criteres.yaml, ancien format <code>avant-sqlite/</code></td><td class="no">Non, sauvegardes</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/dashboard/</code>, <code>artefacts/geographie/</code>, <code>docs/</code></td><td>Sources des trois pages : tableau de bord, éditeur Géographie, ce guide</td><td class="no">Non, via Claude</td></tr>
+          <tr class="f"><td><code>bump_version.py</code>, <code>CHANGELOG.md</code> (racine)</td><td>Versions du pipeline et leur journal</td><td class="no">Non, via Claude</td></tr>
+          <tr class="f"><td><code>Recherche/pipeline/mods/pipeline/</code></td><td>Source du plugin : skill, étapes, agents, panneau</td><td class="no">Non, via Claude</td></tr>
+          <tr class="f"><td><code>CLAUDE.md</code> (racine)</td><td>Règles de travail du projet</td><td class="yes">Oui</td></tr>
+          <tr class="f"><td><code>_Archive/</code></td><td>CV obsolètes et dernières sauvegardes</td><td class="no">Ne pas s'en servir comme source</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="skills">
+      <div class="sec-head"><h2>Skills et agents</h2><p>Le pipeline s'appuie sur ces briques. Tu peux aussi appeler un skill seul, par son nom ou en décrivant le besoin.</p></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Brique</th><th>Rôle</th><th>Utilisée par</th></tr></thead>
+        <tbody>
+          <tr class="f"><td><code>pipeline-emploi</code></td><td>Le chef d'orchestre : règles et une fiche par étape</td><td>Toutes les commandes</td></tr>
+          <tr class="f"><td><code>candidature</code></td><td>Go/no-go, CV adapté (.docx + .pdf), lettre, offre enregistrée dans la base</td><td><code>/postuler</code>, ou seul avec une offre collée</td></tr>
+          <tr class="f"><td><code>prep-entretien</code></td><td>Carte mentale, pitch 3 min et 1 min EN, STAR, questions, plan 90 jours</td><td><code>/prep</code></td></tr>
+          <tr class="f"><td><code>point-du-jour</code></td><td>Ce qui reste à faire : relances, entretiens, réponses à décider, dossiers ouverts (lecture seule)</td><td>« où en est-on ? », « que reste-t-il ? »</td></tr>
+          <tr class="f"><td><code>ecarter-offres</code></td><td>Écarte une ou plusieurs offres avec un motif standard ; propose, tu tranches</td><td>« écarte 12 et 15 », « écarte les NO-GO »</td></tr>
+          <tr class="f"><td><code>etude-remuneration</code></td><td>Étude de marché et fourchette (fixe, variable, total, avantages)</td><td>« combien demander ? », dossier d'entretien</td></tr>
+          <tr class="f"><td><code>documents-word</code></td><td>Modifie un .docx existant sans casser sa mise en forme, régénère le PDF ; lit un PDF reçu</td><td>« intègre-les », « oui pour 5.2 »</td></tr>
+          <tr class="f"><td><code>tableau-de-bord</code></td><td>Met à jour les données du tableau de bord ; modifie la page sur demande expresse</td><td>Fin de sync, « actualise le tableau de bord »</td></tr>
+          <tr class="f"><td><code>mod-pipeline</code></td><td>Corrige ou fait évoluer le panneau, les commandes et les étapes, teste, publie une version</td><td>« pourquoi me propose-t-on… ? », « change l'étape X »</td></tr>
+          <tr class="f"><td><code>humanizer-candidature</code></td><td>Retire les tics d'IA des CV, lettres et mails de candidature</td><td>Vérificateur, étape CV</td></tr>
+          <tr class="f"><td><code>linkedin-humanizer</code>, <code>linkedin-post-writer</code>, <code>linkedin-interviewer</code>, <code>linkedin-profile-optimizer</code>, <code>linkedin-marketing</code></td><td>Posts, profil et voix LinkedIn</td><td>Hors pipeline, à la demande</td></tr>
+          <tr class="f"><td>Agent <code>prospecteur</code> (haiku)</td><td>Cherche les offres : LinkedIn Jobs, job boards et cabinets</td><td><code>/prospecter</code></td></tr>
+          <tr class="f"><td>Agent <code>evaluateur</code> (sonnet)</td><td>Note une offre et prépare la matrice d'exigences</td><td><code>/evaluer</code></td></tr>
+          <tr class="f"><td>Agent <code>redacteur-cv</code> (sonnet)</td><td>Adapte le CV et rédige la lettre depuis la matrice</td><td><code>/postuler</code></td></tr>
+          <tr class="f"><td>Agent <code>verificateur</code> (haiku)</td><td>Contrôle faits, mots-clés ATS et marqueurs IA</td><td><code>/postuler</code></td></tr>
+          <tr class="f"><td>Agent <code>veilleur-gmail</code> (haiku)</td><td>Lit et classe les réponses des recruteurs (lecture seule)</td><td><code>/reponses</code></td></tr>
+          <tr class="f"><td>Script <code>pipeline.py</code> (+ <code>db.py</code>)</td><td>Base SQLite, export du tracker, préfiltre, score, relances, contrôle qualité, export du tableau de bord</td><td>Toutes les commandes</td></tr>
+          <tr class="f"><td>Outils <code>rediger</code> et <code>progres</code> (mod)</td><td>Messages courts au moindre coût (haiku → sonnet → opus) ; paliers affichés dans le panneau</td><td>Contacts, relances, toutes les étapes</td></tr>
+          <tr class="f"><td>Serveur <code>pipeline-geo</code> (mod)</td><td>Reçoit les zones de l'éditeur Géographie et les écrit dans <code>criteres.yaml</code></td><td>Boutons Sauvegarder et Fermer de l'éditeur</td></tr>
+          <tr class="f"><td>Datasette</td><td>Consultation de la base dans le navigateur : tables, filtres, requêtes enregistrées (lecture seule)</td><td>Lien en haut de page, à lancer sur l'ordinateur</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="depannage">
+      <div class="sec-head"><h2>Dépannage</h2><p>Les problèmes déjà rencontrés et leur solution.</p></div>
+      <div class="faq" id="faq">
+        <details class="f"><summary>Les commandes /pipeline ou /recherche-emploi n'existent pas</summary><p>La session n'est pas ouverte à la racine de la racine du dépôt. Ouvre une nouvelle session sur ce dossier : le plugin pipeline et les skills carrière ne se chargent que là.</p></details>
+        <details class="f"><summary>« tracker : verrouille » à la fin d'un sync</summary><p>Le fichier était ouvert dans Excel : l'export est reporté au prochain <code>sync</code>. Rien n'est perdu, la base est à jour.</p></details>
+        <details class="f"><summary>Je veux corriger une case du tracker</summary><p>La feuille est protégée : c'est un export. Dis à Claude ce qu'il faut changer (« mets la prochaine action de #12 à … ») ; il passe par <code>pipeline.py set</code> et réexporte.</p></details>
+        <details class="f"><summary>Je veux voir toute la base, journal compris</summary><p>Ouvre Datasette (lien en haut de page). S'il ne répond pas, demande « lance Datasette » : Claude le démarre sur l'ordinateur.</p></details>
+        <details class="f"><summary>Revenir en arrière après une erreur</summary><p>Base : <code>pipeline/backups/pipeline_&lt;date&gt;.db</code> (une par jour). Pipeline : chaque version est taggée sur GitHub (<code>vX.Y.Z</code>). Demande à Claude de restaurer : il liste les copies (<code>pipeline.py restore</code>), montre ce qui changera, puis remet celle que tu choisis ; la base actuelle est d'abord sauvée (<code>pipeline_avant-restore_…</code>). <code>pipeline.py check-data</code> contrôle la cohérence de la base (étapes, statuts, dates, numéros) sans rien changer.</p></details>
+        <details class="f"><summary>La barre affiche « Gmail ✗ »</summary><p>Reconnecte Gmail dans Paramètres › Connecteurs. En attendant, les messages sont préparés en brouillons <code>.eml</code> dans <code>drafts/&lt;id&gt;/</code>.</p></details>
+        <details class="f"><summary>Le tableau de bord n'est pas à jour</summary><p>Lance <code>/pipeline sync</code> : la fin de la commande exporte les données et les publie sur le tableau de bord.</p></details>
+        <details class="f"><summary>J'ai modifié le skill ou le panneau et rien ne change</summary><p>Claude utilise une copie installée du plugin. Demande « publie une version » : <code>bump_version.py</code> teste, monte le numéro, pousse sur GitHub et réinstalle le plugin ; redémarre ensuite l'app.</p></details>
+        <details class="f"><summary>Je veux retirer une offre du suivi</summary><p>Dis « écarte #&lt;id&gt; » (avec le motif si tu veux). Claude note le motif, passe l'offre en Écartée et annule ses relances.</p></details>
+        <details class="f"><summary>J'ai changé mes critères : les anciens scores sont-ils recalculés ?</summary><p>Non, seulement les évaluations suivantes. Demande « renote les offres actives » pour appliquer la nouvelle grille aux offres en cours.</p></details>
+        <details class="f"><summary>Une commande échoue deux fois de suite</summary><p>Claude s'arrête et te fait un rapport plutôt que d'insister. Lis la cause, corrige (connexion, fichier ouvert, offre retirée) puis relance la même commande.</p></details>
+        <details class="f"><summary>Le PDF du CV a une mauvaise mise en page</summary><p>L'export se fait par Word sur l'ordinateur. Vérifie le nombre de pages ; si besoin, réexporte depuis Word.</p></details>
+      </div>
+      <p class="empty" id="faq-empty" hidden>Aucune réponse ne correspond à ta recherche.</p>
+    </section>
+
+    <footer>Source de cette page : <code>Recherche/pipeline/docs/guide-pipeline-emploi.html</code>. Pour la changer, demande-le à Claude dans une session ouverte sur racine du dépôt.</footer>
+  </main>
+</div>
+
+<script>
+const CMDS = [
+  { g: 'jour', daily: true, n: '/recherche-emploi', w: 'Chaque jour', d: "Le processus complet : synchro (avec Agenda), réponses Gmail, relances dues, prochaine étape de chaque offre active ; le lundi /cibles ; puis /prospecter et /evaluer des offres que tu choisis.", s: 'À chaque décision' },
+  { g: 'jour', daily: true, n: '/pipeline', c: '/pipeline [sync | auto on | auto off]', w: 'À tout moment', d: "Vue d'ensemble : offres par étape, relances dues, entretiens sous 48 h. « sync » réexporte le tracker (si besoin) et met à jour le tableau de bord.", s: '' },
+  { g: 'jour', daily: true, n: '/reponses', c: '/reponses [jours]', w: 'Chaque jour', d: "Lit dans Gmail les réponses des recruteurs, les classe (refus, invitation, question, accusé de réception) et propose le changement d'étape.", s: "Changement d'étape" },
+  { g: 'jour', daily: true, n: '/relances', w: 'Relance due', d: "Vérifie ce qui a déjà été envoyé et répondu, puis rédige les relances J+5, J+10, J+20. L'envoi passe par /envoyer.", s: 'Chaque envoi' },
+  { g: 'offre', n: '/evaluer', c: '/evaluer <url|id>', w: 'Offre repérée', d: 'Note /100 selon criteres.yaml avec preuve citée, matrice des exigences, verdict GO, À discuter ou NO-GO.', s: 'GO / NO-GO' },
+  { g: 'offre', n: '/postuler', c: '/postuler <id>', w: 'Après un GO', d: "Te demande « pourquoi cette entreprise ? », adapte CV et lettre à partir de la matrice, contrôle faits, mots-clés ATS et tics d'IA, prépare le dossier.", s: 'Relecture du CV et de la lettre' },
+  { g: 'offre', n: '/remplir', c: '/remplir <id>', w: 'CV relu', d: "Remplit Easy Apply ou le portail de l'entreprise et joint CV et lettre.", s: 'Avant le bouton final' },
+  { g: 'offre', n: '/contacter', c: '/contacter <id>', w: 'Après candidature', d: 'Trouve recruteur et hiring manager, rédige la demande de connexion (300 caractères max) et le mail (120 mots max).', s: 'Texte des messages' },
+  { g: 'offre', n: '/envoyer', c: '/envoyer <id> connexion|inmail|mail', w: 'Messages validés', d: 'Envoie par LinkedIn (Chrome) ou Gmail, dans le fil existant.', s: 'Chaque envoi' },
+  { g: 'offre', n: '/prep', c: '/prep <id>', w: 'Entretien obtenu', d: "Prépare l'entretien avec prep-entretien et crée l'événement Agenda « [PIPE #id] » avec rappels.", s: "Création de l'événement" },
+  { g: 'semaine', n: '/prospecter', w: '1 à 2 fois par semaine', d: 'Offres sauvegardées LinkedIn, rapports de veille, LinkedIn Jobs et job boards par pays ; dédoublonnage et préfiltre ; 20 offres max.', s: 'Choix des offres à évaluer' },
+  { g: 'semaine', n: '/cibles', w: 'Une fois par semaine', d: 'Entreprises suivies (recrutement, levée de fonds, acquisition) et cabinets de chasse à relancer tous les 60 jours.', s: 'Chaque message' },
+  { g: 'semaine', n: '/stats', w: 'Chaque semaine', d: "Taux de réponse et d'entretien par source, pays, score et langue, avec un recalibrage proposé de criteres.yaml.", s: 'Toute modification des critères' },
+  { g: 'phrase', n: 'écarte #<id>', w: 'En phrase', d: "Retire une offre du suivi : étape Écartée, relances annulées, raison notée.", s: '' },
+  { g: 'phrase', n: 'renote les offres actives', w: 'En phrase', d: 'Applique la grille actuelle de criteres.yaml aux offres en cours et montre les verdicts qui changent.', s: '' },
+  { g: 'phrase', n: 'adapte mon CV à cette offre', w: 'En phrase', d: "Lance le skill candidature hors pipeline, à partir d'une offre collée, d'un lien ou d'un message de recruteur.", s: 'Go / no-go' },
+  { g: 'phrase', n: 'prépare mon entretien avec <entreprise>', w: 'En phrase', d: 'Lance prep-entretien : carte mentale, pitch, histoires STAR, questions à poser.', s: '' },
+  { g: 'phrase', n: 'où en est-on ?', w: 'En phrase', d: 'Skill point-du-jour : relances, entretiens, réponses à décider et dossiers ouverts, par date. Ne change rien.', s: '' },
+  { g: 'phrase', n: 'écarte 12 et 15', w: 'En phrase', d: 'Skill ecarter-offres : motif standard noté (langue, formulaire réservé, sans réponse…), relances annulées. « écarte les NO-GO » liste d\'abord.', s: 'Liste à valider' },
+  { g: 'phrase', n: 'combien demander pour <poste> ?', w: 'En phrase', d: 'Skill etude-remuneration : repères de marché sourcés et fourchette fixe + variable à affiner.', s: 'Ta fourchette' },
+  { g: 'phrase', n: 'oui pour 5.2 et 5.4 (dans le .docx)', w: 'En phrase', d: 'Skill documents-word : modifie le document Word sans casser la mise en forme et régénère le PDF.', s: '' },
+  { g: 'phrase', n: 'actualise le tableau de bord', w: 'En phrase', d: 'Skill tableau-de-bord : export des données et publication sur le tableau de bord.', s: '' },
+  { g: 'phrase', n: 'contrôle la base', w: 'En phrase', d: 'pipeline.py check-data : étapes, statuts, dates, numéros du tracker et miroir vérifiés, sans rien changer ; les écarts te sont proposés.', s: 'Chaque correction' },
+  { g: 'phrase', n: 'restaure la base du <date>', w: 'En phrase', d: "pipeline.py restore : liste les copies, montre ce qui changera, puis remet la copie choisie (la base actuelle est d'abord sauvée).", s: 'Choix de la copie' },
+  { g: 'phrase', n: 'lance Datasette', w: 'En phrase', d: 'Ouvre la base du pipeline dans le navigateur, en lecture seule (http://127.0.0.1:8001).', s: '' },
+  { g: 'phrase', n: 'publie une version', w: 'En phrase', d: "Après une modification du pipeline : tests, numéro de version, CHANGELOG, push GitHub, plugin réinstallé ; redémarre ensuite l'app.", s: 'Type de version et ligne de journal' }
+];
+
+const $ = (s) => document.querySelector(s);
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+let group = 'all';
+try { const g = localStorage.getItem('guide-group'); if (g) group = g; } catch (e) {}
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function renderCmds() {
+  const box = $('#cmds');
+  box.replaceChildren(...CMDS.map(c => {
+    const a = el('article', 'cmd-card f' + (c.daily ? ' daily' : ''));
+    a.dataset.g = c.g;
+    const h = el('div', 'head'); h.append(el('h3', '', c.n), el('span', 'when', c.w));
+    a.append(h, el('p', '', c.d));
+    a.append(c.s ? el('span', 'stop', "S'arrête : " + c.s) : el('span'));
+    const cp = el('div', 'copy'); const code = el('code', '', c.c || c.n); const b = el('button', '', 'Copier'); b.type = 'button';
+    b.addEventListener('click', () => {
+      const done = () => { b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1400); };
+      const fallback = () => { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Ctrl+C'; };
+      try { navigator.clipboard.writeText(code.textContent).then(done, fallback); } catch (e) { fallback(); }
+    });
+    cp.append(code, b); a.append(cp);
+    return a;
+  }));
+}
+
+// Highlight helpers: wrap matches in text nodes with <mark>, and undo
+function clearMarks(root) {
+  root.querySelectorAll('mark').forEach(m => { m.replaceWith(document.createTextNode(m.textContent)); });
+  root.normalize();
+}
+function addMarks(root, q) {
+  if (!q) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement.closest('script,style,button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const n of nodes) {
+    const t = n.textContent; const i = norm(t).indexOf(q);
+    if (i < 0) continue;
+    const m = el('mark', '', t.slice(i, i + q.length));
+    const after = document.createTextNode(t.slice(i + q.length));
+    n.textContent = t.slice(0, i); n.after(m, after);
+  }
+}
+
+function apply() {
+  const q = norm($('#q').value.trim());
+  const main = document.querySelector('main');
+  clearMarks(main);
+  let hits = 0;
+  document.querySelectorAll('.f').forEach(item => {
+    const inGroup = !item.classList.contains('cmd-card') || group === 'all' || item.dataset.g === group;
+    const match = !q || norm(item.textContent).includes(q);
+    item.hidden = !(inGroup && match);
+    if (!item.hidden && q) { hits++; addMarks(item, q); if (item.tagName === 'DETAILS') item.open = true; }
+  });
+  document.querySelectorAll('main > section').forEach(sec => {
+    const items = sec.querySelectorAll('.f');
+    if (!items.length) return;
+    const visible = [...items].some(i => !i.hidden);
+    sec.hidden = q ? !visible : false;
+  });
+  $('#cmds-empty').hidden = [...document.querySelectorAll('#cmds .f')].some(i => !i.hidden);
+  $('#faq-empty').hidden = !q || [...document.querySelectorAll('#faq .f')].some(i => !i.hidden);
+  $('#count').textContent = q ? (hits ? `${hits} résultat${hits > 1 ? 's' : ''} pour « ${$('#q').value.trim()} ».` : `Aucun résultat pour « ${$('#q').value.trim()} ». Essaie un autre mot : relance, CV, Gmail, score…`) : 'Tape un mot : seules les commandes, règles, fichiers et réponses qui le contiennent restent affichés.';
+}
+
+function renderFilters() {
+  document.querySelectorAll('.filters [data-g]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === group)));
+}
+document.querySelectorAll('.filters [data-g]').forEach(b => b.addEventListener('click', () => {
+  group = b.dataset.g; try { localStorage.setItem('guide-group', group); } catch (e) {}
+  renderFilters(); apply();
+}));
+$('#q').addEventListener('input', apply);
+
+// Table of contents: highlight the section in view
+const links = [...document.querySelectorAll('.toc a')];
+const spy = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); });
+}, { rootMargin: '-20% 0px -70% 0px' });
+document.querySelectorAll('main > section').forEach(s => spy.observe(s));
+
+renderCmds(); renderFilters(); apply();
+</script>

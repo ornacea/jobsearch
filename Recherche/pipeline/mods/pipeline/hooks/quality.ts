@@ -1,0 +1,369 @@
+import type { EngineInterface } from 'claude-code'
+
+// Rédaction économe : le modèle le moins cher d'abord, montée en gamme seulement si la
+// boucle de vérification (contrôles déterministes + note d'un juge) n'est pas satisfaite.
+export const CASCADE = ['haiku', 'sonnet', 'opus'] as const
+export const PASS_SCORE = 8
+
+export type Kind = 'connexion' | 'inmail' | 'mail' | 'relance' | 'reponse' | 'remerciement'
+export type RedigerInput = {
+  kind: Kind
+  lang: 'fr' | 'en'
+  brief: string
+  facts: string
+  recipient?: string
+  maxChars?: number
+  maxWords?: number
+}
+export type Attempt = { model: string; score: number; issues: string[]; text: string }
+export type RedigerResult = {
+  text: string
+  model: string
+  passed: boolean
+  attempts: { model: string; score: number; issues: string[] }[]
+  tokens: { input: number; output: number }
+}
+
+const LIMITS: Record<Kind, { chars?: number; words?: number }> = {
+  connexion: { chars: 300 },
+  inmail: { words: 120, chars: 1900 },
+  mail: { words: 120 },
+  relance: { words: 90 },
+  reponse: { words: 150 },
+  remerciement: { words: 160 },
+}
+
+// Marqueurs IA (densité) et formules interdites par l'utilisateur.
+const AI_WORDS = [
+  'leverage', 'robust', 'seamless', 'crucial', 'comprehensive', 'foster', 'landscape', 'streamline',
+  'elevate', 'empower', 'notably', 'insights', 'delve', 'synergy', 'passionate', 'thrilled', 'excited to',
+  'dynamique', 'passionné', 'incontournable', 'levier', 'synergie', 'je me permets', "n'hésitez pas",
+]
+const BANNED = ['let me be honest', 'honestly', 'en toute honnêteté', 'i hope this finds you well', "j'espère que vous allez bien"]
+
+export function words(t: string): number {
+  return t.trim().split(/\s+/).filter(Boolean).length
+}
+
+export function numbersIn(t: string): string[] {
+  return (t.match(/\d[\d\s.,]*\d|\d/g) ?? []).map(n => n.replace(/[\s.,]/g, ''))
+}
+
+/** Contrôles sans modèle : longueur, formules interdites, chiffres absents des faits fournis. */
+export function check(text: string, input: RedigerInput): string[] {
+  const issues: string[] = []
+  const lim = LIMITS[input.kind]
+  const maxC = input.maxChars ?? lim.chars
+  const maxW = input.maxWords ?? lim.words
+  if (maxC && text.length > maxC) issues.push(`trop long : ${text.length} caractères (max ${maxC})`)
+  if (maxW && words(text) > maxW) issues.push(`trop long : ${words(text)} mots (max ${maxW})`)
+  const low = text.toLowerCase()
+  for (const b of [...BANNED, ...(USER.formules_interdites ?? []).map(x => String(x).toLowerCase())]) if (b && low.includes(b)) issues.push(`formule interdite : « ${b} »`)
+  const tells = AI_WORDS.filter(w => low.includes(w))
+  if (tells.length >= 2) issues.push(`tournures génériques : ${tells.join(', ')}`)
+  const dashes = (text.match(/—/g) ?? []).length
+  if (dashes > Math.max(1, Math.floor(words(text) / 100))) issues.push(`trop de tirets longs (${dashes})`)
+  const known = new Set(numbersIn(input.facts + ' ' + input.brief + ' ' + (input.recipient ?? '')))
+  const unknown = numbersIn(text).filter(n => !known.has(n))
+  if (unknown.length) issues.push(`chiffres absents des faits fournis : ${[...new Set(unknown)].join(', ')}`)
+  if (USER.cloture && !/cordialement/i.test(USER.cloture) && input.lang === 'fr' && input.kind !== 'connexion' && /cordialement/i.test(text)) issues.push(`clôture : utiliser « ${USER.cloture} »`)
+  if (/\[[^\]]+\]/.test(text)) issues.push('crochets / champs à remplir laissés dans le texte')
+  issues.push(...formIssues(text, input))
+  return issues
+}
+
+// Configuration de l'utilisateur : Recherche/pipeline/utilisateur.json (non versionné ; modèle utilisateur.example.json).
+export type Orthographe = { correct: string; fautes: string }
+export type Utilisateur = {
+  nom_complet?: string
+  nom_famille?: string
+  initiales?: string
+  email?: string
+  presentation?: string
+  tracker?: string
+  tableau_de_bord_url?: string
+  gmail_libelle_recrutement?: string
+  orthographes?: Orthographe[]
+  cloture?: string
+  regles_redaction?: string[]
+  formules_interdites?: string[]
+  fuseau?: string
+  typographie_courrier?: boolean
+  titres_qualificatifs?: string[]
+  serveurs_gmail?: string[]
+}
+let USER: Utilisateur = {}
+let ROOT_DIR = ''
+
+/** Fixe la configuration (chargée par chargerUtilisateur, ou directement par les tests). */
+export function setUtilisateur(u: Utilisateur, root = ROOT_DIR): void {
+  USER = u ?? {}
+  ROOT_DIR = root
+  voiceCache = null
+}
+
+export function utilisateur(): Utilisateur {
+  return USER
+}
+
+/** Lit utilisateur.json (sinon le modèle) sous <racine>/Recherche/pipeline. */
+export async function chargerUtilisateur($: EngineInterface, root: string): Promise<Utilisateur> {
+  for (const f of ['utilisateur.json', 'utilisateur.example.json']) {
+    const p = `${root}/Recherche/pipeline/${f}`
+    try {
+      if (await $.fs.exists(p)) {
+        setUtilisateur(JSON.parse(String(await $.fs.read(p)).replace(/^﻿/, '')), root)
+        return USER
+      }
+    } catch {
+      // fichier illisible : configuration vide
+    }
+  }
+  setUtilisateur({}, root)
+  return USER
+}
+
+const nomSignature = () => (USER.nom_complet ?? '').replace(USER.nom_famille ?? '\u0000', (USER.nom_famille ?? '').toUpperCase())
+const orthographesTexte = () => (USER.orthographes ?? []).map(o => `écrire « ${o.correct} »`).join(', ')
+
+// Règles de forme : orthographes de l'utilisateur ; avec typographie_courrier, titres de poste en majuscules et noms de famille en capitales.
+function fautesOrthographe(text: string): string[] {
+  const out: string[] = []
+  for (const o of USER.orthographes ?? []) {
+    try {
+      if (new RegExp(`\\b(${o.fautes})\\b`, 'iu').test(text)) out.push(`écrire « ${o.correct} »`)
+    } catch {
+      // motif invalide dans utilisateur.json : ignoré
+    }
+  }
+  return out
+}
+const TITLE_HEAD = /\b([Dd]irect(?:eur|rice)s?|[Pp]r[ée]sident(?:e)?s?|[Vv]ice-[Pp]r[ée]sident(?:e)?s?|[Rr]esponsables?|[Mm]anagers?|[Cc]hefs?)((?:\s+(?:de la|de l'|des|du|de|d'))?)\s*([A-Za-zÀ-ÿ]+)/g
+// Qualificatifs de titre contrôlés : clé titres_qualificatifs de utilisateur.json (motifs), sinon cette liste courte.
+const TITLE_QUAL_DEFAUT = ['g[ée]n[ée]ral(?:e|aux|es)?', 'technique', 'projets?', 'sites?', 'commercia(?:l|le|ux|les)', 'financi(?:er|ère)', 'adjoint(?:e)?']
+const titleQual = () => new RegExp(`^(${(USER.titres_qualificatifs?.length ? USER.titres_qualificatifs : TITLE_QUAL_DEFAUT).join('|')})$`, 'i')
+
+/** Faits connus de noms de famille : celui de l'utilisateur toujours, plus ceux du destinataire et des faits (mots en capitales). */
+function familyNames(input: RedigerInput): string[] {
+  const names = new Set(USER.nom_famille ? [USER.nom_famille] : [])
+  const src = `${input.recipient ?? ''} ${input.facts}`
+  for (const m of src.matchAll(/\b[A-ZÀ-Ý][a-zà-ÿ]+(?:-[A-ZÀ-Ý][a-zà-ÿ]+)?\s+((?:[Dd]'|[Dd]e\s+)?[A-ZÀ-Ý]{2,}[A-ZÀ-Ý'’-]*)/g)) names.add(m[1].replace(/^(d'|de\s+)/i, ''))
+  // Destinataire « Prénom Nom, rôle » : tout ce qui suit le prénom est le nom de famille.
+  const who = (input.recipient ?? '').split(/[,–(]/)[0].trim().split(/\s+/)
+  if (who.length >= 2) names.add(who.slice(1).join(' ').replace(/^(d['’]|de\s+)/i, ''))
+  return [...names].filter(n => n.length >= 3)
+}
+
+export function formIssues(text: string, input: RedigerInput): string[] {
+  const issues: string[] = []
+  issues.push(...fautesOrthographe(text))
+  if (input.lang !== 'fr' || !USER.typographie_courrier) return issues
+  const bad: string[] = []
+  let qualRe: RegExp
+  try {
+    qualRe = titleQual()
+  } catch {
+    qualRe = /^$/ // motif invalide dans utilisateur.json : contrôle des titres ignoré
+  }
+  for (const m of text.matchAll(TITLE_HEAD)) {
+    const [whole, head, , qual] = m
+    if (!qualRe.test(qual)) continue
+    if (/^[a-zà-ÿ]/.test(head) || /^[a-zà-ÿ]/.test(qual)) bad.push(whole.trim())
+  }
+  if (bad.length) issues.push(`titres de poste sans majuscules (sauf articles) : ${[...new Set(bad)].join(', ')}`)
+  const low: string[] = []
+  for (const n of familyNames(input)) {
+    const plain = n.toLowerCase()
+    const re = new RegExp(`(?<!\\p{L})${plain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'giu')
+    for (const m of text.matchAll(re)) if (m[0] !== m[0].toUpperCase()) low.push(m[0])
+  }
+  if (low.length) issues.push(`noms de famille à écrire en capitales : ${[...new Set(low)].join(', ')}`)
+  return issues
+}
+
+// Voix de l'utilisateur : empreinte (section 1) et vraies phrases (section 5) de voice-profile.md, lues une fois par chargement du mod.
+const voiceFiles = () => [
+  ...(ROOT_DIR ? [`${ROOT_DIR}/.claude/references/voice-profile.md`] : []),
+  ...(ROOT_DIR ? [`/mnt/user-data/uploads/${ROOT_DIR.split('/').pop()}/.claude/references/voice-profile.md`] : []),
+  '/mnt/user-data/uploads/.claude/references/voice-profile.md',
+]
+let voiceCache: string | null = null
+
+/** Extrait de voice-profile.md utile à la rédaction : rythme, ouvertures, clôtures, ton, mots bannis, exemples réels. */
+export function voiceExcerpt(md: string, max = 1800): string {
+  const section = (n: number) => (md.split(/^## /m).find(s => s.startsWith(`${n}.`)) ?? '').split('\n').slice(1)
+  const keep = /^- (Sentence rhythm|Signature openers|Closers|Punctuation|Tone|English quirks|Words and phrases you NEVER)/
+  const fp = section(1).filter(l => keep.test(l))
+  const ex = section(5).filter(l => l.startsWith('- '))
+  const out = [fp.length ? 'Empreinte :' : '', ...fp, ex.length ? 'Phrases réellement écrites par l\'utilisateur (imiter le rythme et le vocabulaire, ne pas les recopier) :' : '', ...ex]
+  return out.filter(Boolean).join('\n').slice(0, max)
+}
+
+async function voice($: EngineInterface): Promise<string> {
+  if (voiceCache !== null) return voiceCache
+  voiceCache = ''
+  for (const f of voiceFiles()) {
+    try {
+      if (await $.fs.exists(f)) {
+        voiceCache = voiceExcerpt(await $.fs.read(f))
+        break
+      }
+    } catch {
+      // fichier illisible : rédaction sans exemples de voix
+    }
+  }
+  return voiceCache
+}
+
+function systemFor(input: RedigerInput, voiceText = ''): string {
+  const lim = LIMITS[input.kind]
+  return [
+    `Tu rédiges, au nom de ${USER.nom_complet || "l'utilisateur"}${USER.presentation ? ` (${USER.presentation})` : ''}, un message de type « ${input.kind} » en ${input.lang === 'fr' ? 'français' : 'anglais'}.`,
+    `Limites : ${input.maxChars ?? lim.chars ?? '—'} caractères max, ${input.maxWords ?? lim.words ?? '—'} mots max.`,
+    'Règles : n\'utilise que les faits fournis, sans chiffre, titre ni diplôme supplémentaire (le message part sous le nom de l\'utilisateur et tout chiffre absent des faits est rejeté) ; phrases simples et concrètes, première personne ;',
+    'pas de flatterie, pas de « je me permets », pas de tournures génériques (leverage, robust, passionné, dynamique…), au plus un tiret long ;',
+    USER.cloture ? `Clôture en français : « ${USER.cloture} ».` : '',
+    ...(USER.regles_redaction ?? []),
+    orthographesTexte() ? `Orthographes : ${orthographesTexte()}.` : '',
+    USER.typographie_courrier ? `Forme : en français, titres de poste avec majuscules sauf articles (« Chef de Projet », « Responsables de Site », « Directeur Technique ») ; noms de famille entièrement en capitales, particule comprise (« Madame DE LA FONTAINE », « Claire MARTIN »${nomSignature() ? `, signature « ${nomSignature()} »` : ''}).` : '',
+    'Au moins une phrase propre à ce destinataire ou à cette entreprise ; aucune phrase qui irait telle quelle à n\'importe quel recruteur.',
+    voiceText ? `Voix de l'utilisateur (prioritaire sur tout style par défaut) :\n${voiceText}` : '',
+    'Réponds par le message seul, sans commentaire ni guillemets.',
+  ].filter(Boolean).join('\n')
+}
+
+function promptFor(input: RedigerInput, feedback: string[]): string {
+  return [
+    `Destinataire : ${input.recipient ?? 'non précisé'}`,
+    `Objectif : ${input.brief}`,
+    `Faits autorisés :\n${input.facts}`,
+    feedback.length ? `La version précédente a été refusée pour : ${feedback.join(' ; ')}. Corrige ces points.` : '',
+  ].filter(Boolean).join('\n\n')
+}
+
+const judgeSys = () =>
+  'Tu es un relecteur exigeant de messages de candidature' + (USER.presentation ? ` (candidat : ${USER.presentation})` : '') + '. Note de 0 à 10 : pertinence pour le destinataire, clarté de la demande, ton humain et sobre, ' +
+  'aucune affirmation hors des faits fournis, au moins une phrase propre à ce destinataire, et un texte qui sonne comme quelqu’un qui écrit lui-même vite et net ' +
+  '(pas de formules de lettre type, pas de triades, pas de flatterie). ' +
+  'Règles de forme voulues par l\'utilisateur, qui ne doivent pas faire baisser la note : ' +
+  ((USER.orthographes ?? []).length ? `orthographes voulues (${(USER.orthographes ?? []).map(o => `« ${o.correct} »`).join(', ')} ; les faits peuvent contenir une transcription erronée) ; ` : '') +
+  (USER.typographie_courrier ? `noms de famille entièrement en capitales, y compris dans la formule d’appel (« Madame MARTIN »${nomSignature() ? `, « ${nomSignature()} »` : ''}) ; titres de poste avec majuscules. ` : '') + `Réponds uniquement en JSON : {"score": <0-10>, "issues": ["..."]}.`
+// Juge : sonnet (plus sévère que haiku sur le ton), appelé seulement quand les contrôles déterministes passent.
+export const JUDGE_MODEL = 'sonnet'
+
+async function judge($: EngineInterface, input: RedigerInput, text: string): Promise<{ score: number; issues: string[]; inTok: number; outTok: number }> {
+  const r = await $.model.complete({
+    model: JUDGE_MODEL,
+    system: judgeSys(),
+    prompt: `Objectif : ${input.brief}\nFaits autorisés :\n${input.facts}\n\nMessage à noter :\n${text}`,
+    maxTokens: 300,
+    timeoutMs: 30_000,
+  })
+  if (!r.isAnswered) return { score: 0, issues: [`juge indisponible (${r.reason})`], inTok: 0, outTok: 0 }
+  const tokens = { inTok: r.usage.input_tokens, outTok: r.usage.output_tokens }
+  try {
+    const m = r.text.match(/\{[\s\S]*\}/)
+    const j = JSON.parse(m ? m[0] : r.text) as { score?: number; issues?: string[] }
+    return { score: Number(j.score ?? 0), issues: j.issues ?? [], ...tokens }
+  } catch {
+    return { score: 0, issues: ['réponse du juge illisible'], ...tokens }
+  }
+}
+
+const withoutText = (attempts: Attempt[]) => attempts.map(({ text: _t, ...a }) => a)
+
+export async function rediger($: EngineInterface, input: RedigerInput): Promise<RedigerResult> {
+  const attempts: Attempt[] = []
+  let feedback: string[] = []
+  let inTok = 0
+  let outTok = 0
+  const voiceText = await voice($)
+  for (const model of CASCADE) {
+    const r = await $.model.complete({ model, system: systemFor(input, voiceText), prompt: promptFor(input, feedback), maxTokens: 800, timeoutMs: 60_000 })
+    if (!r.isAnswered) {
+      attempts.push({ model, score: 0, issues: [`pas de réponse (${r.reason})`], text: '' })
+      continue
+    }
+    inTok += r.usage.input_tokens
+    outTok += r.usage.output_tokens
+    const text = r.text.trim().replace(/^["«]\s*|\s*["»]$/g, '')
+    const hard = check(text, input)
+    const j = hard.length ? { score: 0, issues: [], inTok: 0, outTok: 0 } : await judge($, input, text)
+    inTok += j.inTok
+    outTok += j.outTok
+    const issues = [...hard, ...j.issues]
+    const score = hard.length ? 0 : j.score
+    attempts.push({ model, score, issues, text })
+    if (!hard.length && score >= PASS_SCORE) {
+      return { text, model, passed: true, attempts: withoutText(attempts), tokens: { input: inTok, output: outTok } }
+    }
+    feedback = issues.length ? issues : ['qualité insuffisante']
+  }
+  // Aucun palier n'a passé : on rend la meilleure tentative, marquée non validée.
+  const best = attempts.filter(a => a.text).sort((a, b) => b.score - a.score || a.issues.length - b.issues.length)[0]
+  return {
+    text: best?.text ?? '',
+    model: best?.model ?? 'aucun',
+    passed: false,
+    attempts: withoutText(attempts),
+    tokens: { input: inTok, output: outTok },
+  }
+}
+
+// ---------- garde-fou des actions externes ----------
+const SEND_RE = /\b(send|sends|envoy|envoi|submit|soum|postul|apply|connect|invitation|invite|inmail|publish|publier|confirm)/i
+const BROWSER_ACT = /(Claude_Browser__(computer|form_input|browser_batch)|claude-in-chrome__(computer|form_input|browser_batch))$/
+// Tout serveur MCP : dans l'app de bureau, le connecteur Gmail est nommé par son identifiant, pas « Gmail ».
+const GMAIL_SEND = /^mcp__.+__(send_message|reply|forward)$/
+// Agenda : créer, modifier, supprimer un événement ou répondre à une invitation.
+const CAL_WRITE = /^mcp__.+__(create_event|update_event|delete_event|respond_to_event)$/
+// Le geste qui fait partir l'action ; « Se connecter », « Postuler », « InMail » seuls ne font qu'ouvrir la boîte de dialogue.
+const FINAL_RE = /\b(send|sends|envoy|envoi|submit|soum|publish|publier|confirm)/i
+
+type Act = { action?: string; action_summary?: string; text?: string }
+const NEGATED = /\b(?:without|not|no|never)\s+(?:\w+\s+)?(?:send\w*|submit\w*|post\w*|publish\w*)|\bsans\s+(?:l['’]\s*)?(?:envoy\w*|envoi\w*|soum\w*|publi\w*)/gi
+
+
+/** Vrai si tous les destinataires (to, cc, bcc) sont l'adresse de l'utilisateur (clé email de utilisateur.json) et seulement elle. */
+export function isSelfOnly(input: Record<string, unknown>): boolean {
+  const all: string[] = []
+  for (const k of ['to', 'cc', 'bcc', 'toRecipients', 'ccRecipients', 'bccRecipients']) {
+    const v = input[k]
+    if (v == null || v === '') continue
+    all.push(...(Array.isArray(v) ? v.map(String) : String(v).split(/[,;]/)))
+  }
+  const addrs = all.map(a => (a.match(/[^\s<>"]+@[^\s<>"]+/)?.[0] ?? a).trim().toLowerCase()).filter(Boolean)
+  const owner = (USER.email ?? '').trim().toLowerCase()
+  return owner !== '' && addrs.length > 0 && addrs.every(a => a === owner)
+}
+
+/** Vrai pour le geste final d'une action externe (envoi, soumission), faux pour une étape préparatoire. */
+export function isFinalAction(what: string): boolean {
+  return what.startsWith('Envoyer un e-mail') || / l'événement Agenda « /.test(what) || FINAL_RE.test(what)
+}
+
+/** Renvoie la description de l'action externe à confirmer (le geste final s'il y en a un), ou null si l'appel n'en contient pas. */
+export function externalAction(tool: string, input: Record<string, unknown>): string | null {
+  if (GMAIL_SEND.test(tool)) {
+    // Mail de l'utilisateur à lui-même (récapitulatif de la veille automatique, sans personne pour confirmer) : pas une action externe.
+    if (tool.endsWith('__send_message') && isSelfOnly(input)) return null
+    const to = Array.isArray(input.to) ? (input.to as string[]).join(', ') : String(input.to ?? '?')
+    return `Envoyer un e-mail à ${to} – objet « ${String(input.subject ?? '')} »`
+  }
+  if (CAL_WRITE.test(tool)) {
+    const verb = { create_event: 'Créer', update_event: 'Modifier', delete_event: 'Supprimer', respond_to_event: 'Répondre à' }[tool.replace(/^.*__/, '')] ?? 'Modifier'
+    return `${verb} l'événement Agenda « ${String(input.summary ?? input.title ?? input.eventId ?? '')} »`
+  }
+  if (!BROWSER_ACT.test(tool)) return null
+  const acts: Act[] = tool.endsWith('browser_batch')
+    ? ((input.actions as { name?: string; input?: Act }[] | undefined) ?? []).map(a => a.input ?? {})
+    : [input as Act]
+  const found: string[] = []
+  for (const a of acts) {
+    const isClickOrKey = !a.action || /click|key/.test(a.action)
+    // « without sending », « sans envoyer » : une négation n'est pas une action externe
+    const summary = (a.action_summary ?? '').replace(NEGATED, '')
+    if (isClickOrKey && summary && SEND_RE.test(summary)) found.push(a.action_summary as string)
+  }
+  return found.find(isFinalAction) ?? found[0] ?? null
+}

@@ -1,0 +1,56 @@
+{
+  "title": "Pipeline emploi — base",
+  "description": "Lecture seule de pipeline/pipeline.db. Toute modification passe par Claude (pipeline.py set). Les booléens (relance faite, réponse traitée) et les champs rares sont dans la colonne JSON extra.",
+  "databases": {
+    "pipeline": {
+      "tables": {
+        "offres": {
+          "description": "Une ligne par offre. Étapes : Prospect, Évalué, CV prêt, Contacté, Candidaté, Entretien, Offre, Refus, Écartée.",
+          "facets": ["stage", "status", "verdict", "country", "language", "source"],
+          "sort_desc": "score",
+          "label_column": "company"
+        },
+        "relances": {"facets": ["kind"]},
+        "entretiens": {"facets": ["statut"]},
+        "reponses": {"facets": ["type", "company"]},
+        "meta": {"hidden": true},
+        "paliers": {"hidden": true}
+      },
+      "queries": {
+        "offres_actives": {
+          "title": "Offres actives",
+          "description": "Tout ce qui n'est ni prospect, ni écarté, ni refusé, par étape puis score.",
+          "sql": "SELECT id, company, role, location, country, stage, status, score, verdict, applied_on, next_action, contact_channel, followup_on FROM offres WHERE stage NOT IN ('Prospect', 'Écartée', 'Refus') ORDER BY CASE stage WHEN 'Offre' THEN 0 WHEN 'Entretien' THEN 1 WHEN 'Candidaté' THEN 2 WHEN 'Contacté' THEN 3 WHEN 'CV prêt' THEN 4 ELSE 5 END, score DESC"
+        },
+        "relances_a_venir": {
+          "title": "Relances à faire (retard et 7 prochains jours)",
+          "sql": "SELECT r.offre_id AS id, o.company, o.role, o.stage, r.kind, r.due, CAST(julianday('now') - julianday(r.due) AS INTEGER) AS jours_de_retard FROM relances r JOIN offres o ON o.id = r.offre_id WHERE COALESCE(json_extract(r.extra, '$.done'), r.done, 0) = 0 AND r.due <= date('now', '+7 days') AND o.stage NOT IN ('Écartée', 'Refus') ORDER BY r.due"
+        },
+        "entretiens": {
+          "title": "Entretiens",
+          "sql": "SELECT e.offre_id AS id, o.company, o.role, e.at, e.\"with\", e.format, e.statut, e.bilan FROM entretiens e JOIN offres o ON o.id = e.offre_id ORDER BY e.at DESC"
+        },
+        "reponses_a_decider": {
+          "title": "Réponses à décider",
+          "sql": "SELECT id, company, type, date, summary FROM reponses WHERE COALESCE(json_extract(extra, '$.handled'), handled) IS NULL OR COALESCE(json_extract(extra, '$.handled'), handled) IN (0, '') ORDER BY date DESC"
+        },
+        "entonnoir": {
+          "title": "Entonnoir par étape",
+          "sql": "SELECT stage AS etape, COUNT(*) AS offres, ROUND(AVG(score), 1) AS score_moyen FROM offres GROUP BY stage ORDER BY CASE stage WHEN 'Prospect' THEN 0 WHEN 'Évalué' THEN 1 WHEN 'CV prêt' THEN 2 WHEN 'Contacté' THEN 3 WHEN 'Candidaté' THEN 4 WHEN 'Entretien' THEN 5 WHEN 'Offre' THEN 6 WHEN 'Refus' THEN 7 ELSE 8 END"
+        },
+        "par_source": {
+          "title": "Conversion par source",
+          "sql": "SELECT COALESCE(source, '(inconnue)') AS source, COUNT(*) AS offres, SUM(applied_on IS NOT NULL) AS candidatures, SUM(stage IN ('Entretien', 'Offre')) AS entretiens, ROUND(100.0 * SUM(stage IN ('Entretien', 'Offre')) / MAX(SUM(applied_on IS NOT NULL), 1), 1) AS taux_entretien_pct FROM offres GROUP BY 1 ORDER BY candidatures DESC, offres DESC"
+        },
+        "recherche": {
+          "title": "Chercher une entreprise ou un poste",
+          "sql": "SELECT id, company, role, location, stage, status, score, notes FROM offres WHERE company LIKE '%' || :texte || '%' OR role LIKE '%' || :texte || '%' OR notes LIKE '%' || :texte || '%' ORDER BY date_found DESC"
+        },
+        "journal": {
+          "title": "Journal (200 dernières lignes)",
+          "sql": "SELECT ligne FROM journal ORDER BY pos DESC"
+        }
+      }
+    }
+  }
+}

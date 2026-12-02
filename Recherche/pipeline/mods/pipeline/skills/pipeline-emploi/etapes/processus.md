@@ -1,0 +1,4 @@
+# Processus complet
+_Règles : `../SKILL.md` (à lire avant). Ne lire aucune autre étape sauf renvoi explicite._
+
+Sync (avec Agenda) → **6. Réponses** (`etapes/6-reponses.md`) → **6b. Visites de profil** (`etapes/6b-visites.md`) → **7. Relances** (`etapes/7-relances.md`) → entretiens à débriefer (`due` → `a_debriefer`) : proposer, offre par offre, l'import du transcript et la mise à jour (`etapes/8-entretien.md` point 5) → pour chaque offre active, sa prochaine étape (Évalué + In progress → 3 ; CV prêt → 4 ; Candidaté → 5 ; Entretien → 8) → une fois par semaine, **0. Cibles** (`etapes/0-cibles.md`) → **1. Prospection** (`etapes/1-prospection.md`) (offres sauvegardées LinkedIn, puis rapports de veille quotidienne) → **2. Évaluation** (`etapes/2-evaluation.md`) des offres choisies. Chaque décision termine le tour sur la question.

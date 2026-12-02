@@ -1,0 +1,9 @@
+# Cibles : entreprises à suivre et cabinets de chasse (marché caché). MODÈLE.
+# Copier en cibles.yaml (non versionné : il contiendra des contacts) ; lu par /cibles (etapes/0-cibles.md).
+# statut : suivie | à valider | abandonnée. Dates au format AAAA-MM-JJ.
+
+entreprises:
+  - {nom: "Entreprise Exemple", secteur: "Votre secteur", statut: à valider, signal: "", dernier_contact: ""}
+
+cabinets:
+  - {nom: "Cabinet Exemple", offres: [], contacts: "", dernier_contact: "", prochaine_relance: ""}
