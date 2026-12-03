@@ -5,6 +5,8 @@
 param([switch]$Force)
 
 $ErrorActionPreference = 'Continue'
+# claude.exe écrit en UTF-8 : sans cela, PowerShell 5.1 décode sa sortie en OEM 850 et les accents du journal sont illisibles.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 if (-not (Test-Path $claude)) { $claude = 'claude' }

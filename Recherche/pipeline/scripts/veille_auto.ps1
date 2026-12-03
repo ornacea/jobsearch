@@ -8,6 +8,8 @@
 param([ValidateSet('8h', '18h')][string]$Passe = '8h', [switch]$Force)
 
 $ErrorActionPreference = 'Continue'
+# claude.exe écrit en UTF-8 : sans cela, PowerShell 5.1 décode sa sortie en OEM 850 et les accents du journal sont illisibles.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path  # racine du dépôt (scripts -> pipeline -> Recherche -> racine)
 $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 if (-not (Test-Path $claude)) { $claude = 'claude' }
