@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Card, Due, Itw, Milestone, Pend, Snap } from '../types'
 import { ENV_FERMEE, ENV_OUVERTE } from './enveloppes'
-import { chargerUtilisateur, externalAction, isFinalAction, readOnlyDenied, rediger, utilisateur } from './quality'
+import { avecLibelles, chargerUtilisateur, clicsParRef, externalAction, isFinalAction, mcpParts, readOnlyDenied, rediger, utilisateur } from './quality'
 import type { RedigerInput } from './quality'
 
 // Dossiers : racine du projet de la session (une session en worktree lit les données du dépôt principal,
@@ -621,12 +621,28 @@ export const register: Register = on => {
   // Une confirmation couvre les étapes préparatoires (« Se connecter ») et n'est consommée que par le geste final (« Envoyer »).
   on('tool.call', async ($, e, next) => {
     // Sous-agents de lecture (veilleur Gmail, prospecteur, évaluateur, vérificateur) : aucun outil qui écrit ou agit au dehors.
-    if (e.agentId && (e.tool as string).startsWith('mcp__')) {
+    const input = e as unknown as Record<string, unknown>
+    if (e.agentId) {
       const type = (await $.agent.list()).find(a => a.id === e.agentId)?.type
-      const why = readOnlyDenied(type, e.tool as string)
+      const why = readOnlyDenied(type, e.tool as string, input)
       if (why) return { deny: why }
     }
-    const what = externalAction(e.tool, e as unknown as Record<string, unknown>)
+    // Clic par référence : le libellé réel de l'élément (« Envoyer », « Submit application ») est lu dans la page,
+    // car la description de l'action est écrite par le modèle et peut mentir.
+    const clics = clicsParRef(e.tool as string, input)
+    const parts = mcpParts(e.tool as string)
+    const libelles = new Map<number, string>()
+    if (clics.length && parts) {
+      for (const c of clics) {
+        try {
+          const r = await $.mcp.call(parts.server, parts.name.replace(/(computer|form_input|browser_batch)$/, 'read_page'),
+            { ref_id: c.ref, depth: 2, filter: 'all', ...(c.tabId != null ? { tabId: c.tabId } : {}) })
+          const txt = r.isError ? '' : r.content.map(b => (b.type === 'text' ? b.text : '')).join(' ')
+          if (txt.trim()) libelles.set(c.idx, txt.replace(/\s+/g, ' ').slice(0, 300))
+        } catch { /* libellé illisible : le clic sera jugé « non vérifiable » sauf geste de navigation */ }
+      }
+    }
+    const what = externalAction(e.tool, avecLibelles(e.tool as string, input, libelles))
     if (!what) return next(e)
     const isFinal = isFinalAction(what)
     const n = await read($, sends)

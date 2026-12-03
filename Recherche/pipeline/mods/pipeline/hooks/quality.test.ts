@@ -36,7 +36,7 @@ test('détection des actions externes', () => {
   expect(externalAction('Read', {})).toBeNull()
 })
 
-function engine(on: any, answer: string | (() => string), toasts: string[] = []) {
+function engine(on: any, answer: string | (() => string), toasts: string[] = [], page = '') {
   on('command.register', (_: unknown, e: { name: string }) => ({ value: { command: e.name } }))
   on('tool.register', (_: unknown, e: { name: string }) => ({ value: { tool: `mcp__pipeline__${e.name}` } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -45,7 +45,7 @@ function engine(on: any, answer: string | (() => string), toasts: string[] = [])
   on('clock.now', () => ({ value: Date.UTC(2026, 9, 24, 12) }))
   on('clock.every', () => ({ value: undefined }))
   on('fs.exists', () => ({ value: false }))
-  on('mcp.call', () => ({ value: { content: [], isError: false } }))
+  on('mcp.call', () => ({ value: { content: page ? [{ type: 'text', text: page }] : [], isError: false } }))
   on('store.get', () => ({ value: null }))
   on('store.set', () => ({ value: undefined }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
@@ -181,4 +181,27 @@ test("garde-fou : une négation (« without sending ») n'est pas un envoi", () 
   expect(externalAction('mcp__claude-in-chrome__computer', { action: 'key', action_summary: 'Inserts two line breaks without sending' })).toBeNull()
   expect(externalAction('mcp__claude-in-chrome__computer', { action: 'key', action_summary: 'Ajoute un saut de ligne sans envoyer' })).toBeNull()
   expect(externalAction('mcp__claude-in-chrome__computer', { action: 'left_click', action_summary: 'Sends the message to Alex' })).toBe('Sends the message to Alex')
+})
+
+test('clic par référence : le vrai libellé de l’élément prime sur la description du modèle', async ($, on) => {
+  engine(on, 'Non', [], 'button "Envoyer" [ref_12]')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const r: any = await $.tool.call({ tool: BROWSER, action: 'left_click', ref: 'ref_12', action_summary: 'Opens the menu' } as any)
+  expect(r.deny).toContain('refusée')
+})
+
+test('clic par référence sur un élément anodin : pas de question', async ($, on) => {
+  engine(on, 'Non', [], 'link "Voir l’offre" [ref_3]')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const r: any = await $.tool.call({ tool: BROWSER, action: 'left_click', ref: 'ref_3', action_summary: 'Clicks the blue button' } as any)
+  expect(r.result?.ran).toBe(BROWSER)
+})
+
+test('clic par coordonnées non vérifiable : question, sauf geste de navigation', async ($, on) => {
+  engine(on, 'Non')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const r1: any = await $.tool.call({ tool: BROWSER, action: 'left_click', coordinate: [10, 10], action_summary: 'Clicks the blue button' } as any)
+  expect(r1.deny).toContain('refusée')
+  const r2: any = await $.tool.call({ tool: BROWSER, action: 'left_click', coordinate: [10, 10], action_summary: 'Scrolls to the next page of results' } as any)
+  expect(r2.result?.ran).toBe(BROWSER)
 })
