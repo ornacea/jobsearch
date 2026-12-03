@@ -50,7 +50,7 @@ Copier `Recherche/pipeline/criteres.example.yaml`, puis bloc par bloc :
 6. **Éliminatoires** : langues de travail acceptées, type de contrat (CDI, CDD, intérim…), habilitations, nombre de candidats maximum, toute autre limite. → `eliminatoires`, `prefiltre`.
 7. **Poids et seuils** : présenter les poids par défaut, demander s'il faut les changer ; seuils GO / À DISCUTER. Prévenir que ces réglages seront revus au point 13 sur de vraies offres.
 8. **Veille** : sources d'offres à suivre (job boards, cabinets), fréquence. Si l'utilisateur veut la veille automatique : `Recherche/Veille/consignes-veille.md` à rédiger avec lui, puis tâche planifiée Windows (`Recherche/pipeline/scripts/veille_auto.ps1`), sur accord.
-Vérifier ensuite : `py -3 -c "import yaml; yaml.safe_load(open('Recherche/pipeline/criteres.yaml', encoding='utf-8'))"`.
+Vérifier ensuite : `py -3 Recherche/pipeline/scripts/pipeline.py check-criteres` (le garde-fou refuse `py -c` sur les critères ; écrire `criteres.yaml` à la main demande l'accord de l'utilisateur).
 
 ## 4. Marché caché → `cibles.yaml`
 

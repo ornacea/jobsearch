@@ -256,8 +256,10 @@ def apply(path, dry=False):
         bk = os.path.join(PIPE, 'backups', f"criteres_{datetime.datetime.now():%Y%m%d%H%M%S}.yaml")
         os.makedirs(os.path.dirname(bk), exist_ok=True)
         shutil.copy(CRITERES, bk)
-        with open(CRITERES, 'w', encoding='utf-8', newline='\n') as f:
+        tmp = f'{CRITERES}.{os.getpid()}.tmp'  # écriture atomique : jamais de criteres.yaml tronqué
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
             f.write(new)
+        os.replace(tmp, CRITERES)
         print(f"Écrit. Sauvegarde : {bk}")
 
 

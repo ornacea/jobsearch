@@ -28,6 +28,6 @@ export type Snap = {
 
 declare module 'claude-code' {
   interface PluginState {
-    pipeline: { snap: Shaped<Snap>; sends: number; progress: Shaped<Milestone[]>; autoRun: boolean; suggested: string[]; chained: string[]; confirmUntil: number; confirmLeft: number }
+    pipeline: { snap: Shaped<Snap>; sends: number; progress: Shaped<Milestone[]>; autoRun: boolean; suggested: string[]; chained: string[]; confirmUntil: number; confirmLeft: number; confirmText: string; prepUntil: number; prepKey: string }
   }
 }

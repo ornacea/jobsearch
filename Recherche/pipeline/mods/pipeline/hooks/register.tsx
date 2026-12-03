@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Card, Due, Itw, Milestone, Pend, Snap } from '../types'
 import { ENV_FERMEE, ENV_OUVERTE } from './enveloppes'
-import { avecLibelles, chargerUtilisateur, clicsParRef, externalAction, isFinalAction, mcpParts, readOnlyDenied, rediger, utilisateur } from './quality'
+import { AGENT_INCONNU, accordCouvre, avecLibelles, chargerUtilisateur, clicsParRef, externalAction, isFinalAction, mcpParts, readOnlyDenied, rediger, utilisateur } from './quality'
 import type { RedigerInput } from './quality'
 
 // Dossiers : racine du projet de la session (une session en worktree lit les données du dépôt principal,
@@ -63,10 +63,16 @@ const chained = atom({ plugin: 'pipeline', key: 'chained' } as const, [])
 const progress = atom({ plugin: 'pipeline', key: 'progress' } as const, [], { shape: 'progress-1' })
 const sends = atom({ plugin: 'pipeline', key: 'sends' } as const, 0)
 const MAX_SENDS = 10 // actions externes confirmées par session (rythme humain sur LinkedIn)
-// Confirmation armée : instant d'expiration (ms), 0 = aucune. Armée par un « oui » du chat ou par l'accord donné sur une étape préparatoire.
+// Confirmation armée par un « oui » du chat : instant d'expiration (ms), 0 = aucune.
 const chatYes = atom({ plugin: 'pipeline', key: 'confirmUntil' } as const, 0)
 // Nombre d'envois finaux encore couverts par l'accord du chat en cours (« Oui, les deux » = 2).
 const yesLeft = atom({ plugin: 'pipeline', key: 'confirmLeft' } as const, 0)
+// Dernier message de Claude auquel l'utilisateur a répondu « oui » : l'accord ne vaut que pour l'action qu'il annonçait.
+const yesText = atom({ plugin: 'pipeline', key: 'confirmText' } as const, '')
+// Accord donné à la question du mod sur une étape préparatoire : vaut pour le geste final qui suit, même agent, même onglet.
+const prepUntil = atom({ plugin: 'pipeline', key: 'prepUntil' } as const, 0)
+const prepKey = atom({ plugin: 'pipeline', key: 'prepKey' } as const, '')
+const PREP_TTL = 3 * 60_000
 
 const TOOL_SPECS = [
   {
@@ -611,8 +617,16 @@ export const register: Register = on => {
       const yes = isYes(e.text)
       const until = yes ? (await $.clock.now()) + CONFIRM_TTL : 0
       const left = yes ? yesCount(e.text) : 0
+      let annonce = ''
+      if (yes) {
+        try {
+          const msgs = await $.session.messages()
+          annonce = ([...msgs].reverse().find(m => m.role === 'assistant' && m.text.trim())?.text ?? '').slice(-6000)
+        } catch { /* transcript illisible : l'accord du chat ne couvrira rien, la question sera posée */ }
+      }
       await update($, chatYes, () => until)
       await update($, yesLeft, () => left)
+      await update($, yesText, () => annonce)
     }
     return next(e)
   })
@@ -623,7 +637,8 @@ export const register: Register = on => {
     // Sous-agents de lecture (veilleur Gmail, prospecteur, évaluateur, vérificateur) : aucun outil qui écrit ou agit au dehors.
     const input = e as unknown as Record<string, unknown>
     if (e.agentId) {
-      const type = (await $.agent.list()).find(a => a.id === e.agentId)?.type
+      // Type introuvable : traité comme un sous-agent de lecture (échec fermé).
+      const type = (await $.agent.list()).find(a => a.id === e.agentId)?.type ?? AGENT_INCONNU
       const why = readOnlyDenied(type, e.tool as string, input)
       if (why) return { deny: why }
     }
@@ -648,7 +663,20 @@ export const register: Register = on => {
     const n = await read($, sends)
     if (isFinal && n >= MAX_SENDS) return { deny: `Plafond de ${MAX_SENDS} actions externes atteint pour cette session (rythme humain). Reprendre plus tard.` }
     const nowMs = await $.clock.now()
-    if (isArmed(await read($, chatYes), nowMs)) {
+    // Accord préparatoire (question du mod) : même agent, même serveur, même onglet que l'étape approuvée.
+    const acts = (input.actions as { input?: { tabId?: unknown } }[] | undefined) ?? []
+    const cle = `${e.agentId ?? ''}|${mcpParts(e.tool as string)?.server ?? e.tool}|${String(input.tabId ?? acts.find(a => a.input?.tabId != null)?.input?.tabId ?? '')}`
+    if (isArmed(await read($, prepUntil), nowMs) && (await read($, prepKey)) === cle) {
+      if (isFinal) {
+        await update($, prepUntil, () => 0)
+        await update($, sends, x => x + 1)
+        $.ui.toast(`Pipeline : envoi confirmé – ${what}`.slice(0, 160))
+      }
+      return next(e)
+    }
+    // Accord du chat : session principale seulement, et seulement pour l'action que le dernier message de Claude annonçait
+    // (destinataires d'un mail cités, ou envoi annoncé pour un geste dans une page).
+    if (!e.agentId && isArmed(await read($, chatYes), nowMs) && accordCouvre(e.tool as string, input, await read($, yesText))) {
       if (isFinal) {
         // un accord du chat couvre autant d'envois qu'il en nomme (« les deux » = 2), un seul sinon
         const left = Math.max(1, await read($, yesLeft)) - 1
@@ -659,7 +687,6 @@ export const register: Register = on => {
       }
       return next(e)
     }
-    await update($, chatYes, () => 0) // confirmation expirée : on redemande
     let answer = ''
     try {
       answer = await $.ui.ask(`Action externe : ${what}. Confirmer ?`, { header: 'Envoi', options: ['Non', 'Oui, une fois'] })
@@ -667,11 +694,12 @@ export const register: Register = on => {
       return { deny: 'Action externe non confirmée (question fermée).' }
     }
     if (!isYes(answer)) return { deny: `Action externe refusée par l’utilisateur : ${what}` }
-    // Accord donné sur une étape préparatoire : il vaut aussi pour le geste final qui suit.
+    // Accord donné sur une étape préparatoire : il vaut pour le geste final qui suit, dans le même onglet, pendant 3 minutes.
     if (isFinal) await update($, sends, x => x + 1)
     else {
-      const until = (await $.clock.now()) + CONFIRM_TTL
-      await update($, chatYes, () => until)
+      const until = (await $.clock.now()) + PREP_TTL
+      await update($, prepUntil, () => until)
+      await update($, prepKey, () => cle)
     }
     return next(e)
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'Garde-fou du pipeline en erreur : action externe bloquée par sécurité.' }))

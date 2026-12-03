@@ -79,6 +79,9 @@ def grab(rx, txt):
 
 
 def paths(run):
+    # nom de passe : lettres, chiffres, _ et - seulement (« ../../pipeline » écrirait hors de Veille/scan/)
+    if not re.fullmatch(r'[\w-]+', run or ''):
+        sys.exit(f'--run invalide : {run!r} (lettres, chiffres, _ et - seulement, ex. 2026-01-15-8h)')
     d = os.path.join(VEILLE, 'scan', run)
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, 'state.json'), os.path.join(d, 'cards.json')

@@ -10,6 +10,7 @@ Usage (depuis le dossier Recherche) :
   python3 pipeline/scripts/pipeline.py ats <id> <cv.docx>               couverture des mots-cles de drafts/<id>/matrice.json
   python3 pipeline/scripts/pipeline.py score <id> <evaluation.json>   score /100 + verdict (criteres.yaml)
   python3 pipeline/scripts/pipeline.py set <id> cle=valeur [...]       modifie une offre (valeur JSON ou texte)
+  python3 pipeline/scripts/pipeline.py set <id> --from <fichier.json>  idem, valeurs lues dans un fichier (tout texte venu d'une offre)
   python3 pipeline/scripts/pipeline.py applied <id> [AAAA-MM-JJ]      date de candidature + relances J+5/J+10/J+20 + « Écarter » J+25
   python3 pipeline/scripts/pipeline.py done <id> <J+5|J+10|J+20|Écarter>  marque une relance (ou l'echeance Écarter) faite
   python3 pipeline/scripts/pipeline.py due                            relances en retard/du jour + entretiens < 48 h + entretiens passes a debriefer
@@ -23,7 +24,8 @@ Usage (depuis le dossier Recherche) :
   python3 pipeline/scripts/pipeline.py gmail-query [jours] requete Gmail sur les contacts des offres actives
   python3 pipeline/scripts/pipeline.py reponses <fichier.json>  reponses classees -> decisions en attente
   python3 pipeline/scripts/pipeline.py reponse-ok <thread>      decision prise sur une reponse
-  python3 pipeline/scripts/pipeline.py check <docx|md> [source.docx ...]  controle qualite (chiffres hors sources...)
+  python3 pipeline/scripts/pipeline.py check <docx|md> [source.docx ...] [--offre offre.md]  controle qualite (chiffres hors sources ; l'offre n'est pas une source)
+  python3 pipeline/scripts/pipeline.py check-criteres     criteres.yaml lisible (YAML valide), lecture seule
   python3 pipeline/scripts/pipeline.py check-data         coherence de la base (etapes, statuts, dates, numeros, miroir), lecture seule
   python3 pipeline/scripts/pipeline.py restore [<copie.db>]  sans argument : liste les copies ; avec : remet la copie (base actuelle sauvee)
 
@@ -33,7 +35,7 @@ Regles :
 - Aucune colonne du tracker n'est supprimee ; seules les colonnes V a Z sont ajoutees.
 - Sauvegardes dans pipeline/backups/ : tracker avant chaque export, base une fois par jour (20 gardees).
 """
-import hashlib, html, json, os, re, shutil, sqlite3, sys, time, unicodedata, zipfile
+import contextlib, hashlib, html, json, os, re, shutil, sqlite3, sys, time, unicodedata, zipfile
 from datetime import date, datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,18 +186,49 @@ def _write_json(path, data, indent=None):
                 return False
     except OSError:
         pass
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        f.write(txt)
-    # Un dossier synchronisé (ou un lecteur) verrouille parfois le fichier un instant : nouvelles tentatives avant d'abandonner.
+    _write_text(path, txt)
+    return True
+
+
+def _replace(tmp, path):
+    """os.replace avec nouvelles tentatives : un dossier synchronisé (ou un lecteur) verrouille parfois le fichier un instant."""
     for attempt in range(8):
         try:
             os.replace(tmp, path)
-            return True
+            return
         except PermissionError:
             if attempt == 7:
+                with contextlib.suppress(OSError):
+                    os.remove(tmp)
                 raise
             time.sleep(0.25 * (attempt + 1))
+
+
+def _write_text(path, txt, newline=None):
+    """Ecriture atomique : fichier temporaire dans le meme dossier puis os.replace. Une erreur en cours d'ecriture
+    laisse l'ancien fichier intact (jamais de fichier tronque)."""
+    tmp = f'{path}.{os.getpid()}.tmp'
+    try:
+        with open(tmp, 'w', encoding='utf-8', newline=newline) as f:
+            f.write(txt)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
+    _replace(tmp, path)
+
+
+def _save_workbook(wb, path):
+    """wb.save atomique : un caractere refuse par openpyxl au milieu de l'ecriture ne tronque plus le vrai tracker."""
+    root, ext = os.path.splitext(path)
+    tmp = f'{root}.{os.getpid()}.tmp{ext}'
+    try:
+        wb.save(tmp)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
+    _replace(tmp, path)
 
 
 def load_state_json():
@@ -348,7 +381,8 @@ def tracker_sig():
     return f'{s.st_size}:{s.st_mtime_ns}'
 
 
-CTRL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')  # refuses par Excel (copier-coller de PDF) : bloqueraient sync
+# refuses par Excel ou openpyxl (copier-coller de PDF, U+FFFE/U+FFFF, demi-paires UTF-16 isolees) : bloqueraient sync
+CTRL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 XL_MAX = 32767  # longueur maximale d'une cellule Excel
 RESERVED_KEYS = {'id', 'no', 'no_tracker', 'stage', 'status', 'interviews', 'followups', 'followup_on', 'applied_on',
                  'approche_directe', 'pipeline_managed', 'score', 'verdict', 'discuter', 'created_at', 'updated_at'}
@@ -357,8 +391,12 @@ RESERVED_KEYS = {'id', 'no', 'no_tracker', 'stage', 'status', 'interviews', 'fol
 def _cell(k, v):
     if k in DATE_KEYS and v:
         return datetime.fromisoformat(str(v)[:10])
+    if isinstance(v, (dict, list, tuple, set)):  # valeur composee venue d'un fichier d'agent : texte JSON
+        v = json.dumps(v, ensure_ascii=False, default=str)
     if isinstance(v, str):
         v = CTRL.sub(' ', v)[:XL_MAX]
+    elif v is not None and not isinstance(v, (int, float, bool, date, datetime)):
+        v = CTRL.sub(' ', str(v))[:XL_MAX]
     return v
 
 
@@ -479,7 +517,7 @@ def export_tracker(rows_out):
     p = ws.protection
     p.sheet, p.autoFilter, p.sort, p.formatColumns, p.formatRows = True, False, False, False, False
     bk = backup_tracker()
-    wb.save(TRACKER)
+    _save_workbook(wb, TRACKER)
     return written, added, bk
 
 
@@ -548,6 +586,9 @@ LAST_DUPS = []
 def dedupe(path, quiet=False, use_seen=True):
     st = load_state()
     cands = _read_json(path)
+    if not isinstance(cands, list):
+        raise SystemExit(f'{path} : liste JSON de candidats attendue.')
+    cands = [{_sans_surrogates(str(k)): _scalaire(v) for k, v in c.items()} for c in cands if isinstance(c, dict)]
     refs, pairs = known_keys(st, use_seen)
     known = {oid: (employer(o.get('company')), city(o.get('location')), role_tokens(o.get('role'))) for oid, o in st['offers'].items()}
     new, dup = [], []
@@ -584,18 +625,41 @@ def _applicants(v):
     return int(m.group()) if m else None
 
 
+def _pays_de(country):
+    """Libellés de pays reconnus dans un champ pays : chaque segment (« USA (Texas) », « Texas, US »), chaque sigle
+    en capitales pris comme mot entier, sigles à points (« U.S.A. ») recollés. Table : norm_country (index + alias)."""
+    norm_country('')  # charge la table
+    s = str(country or '')
+    segs = [x for x in re.split(r'[,;/|()\[\]]+', s) if x.strip()] + re.findall(r'\b[A-Z]{2,3}\b', s)
+    out = set()
+    for x in segs:
+        n = norm(x)
+        for k in (n, n.replace(' ', '') if re.fullmatch(r'(?:[a-z] )*[a-z]', n) else None):
+            if k and k in _PAYS:
+                out.add(_PAYS[k])
+    return out
+
+
+def _meme_pays(country, p):
+    """Le champ pays désigne-t-il le pays exclu p ? Codes et noms comparés en mots entiers, après normalisation."""
+    if norm(country) == norm(p) or (len(norm(p)) > 3 and _has(country, p)):
+        return True
+    cible = _pays_de(p)
+    return bool(cible and cible & _pays_de(country))
+
+
 def prefilter_reason(c, rules):
     """Raison du rejet d'une offre candidate, ou None si elle passe. Regles : criteres.yaml > prefiltre."""
     role = c.get('role') or ''
     n = _applicants(c.get('applicants'))
     if rules.get('max_candidats') and n is not None and n > rules['max_candidats']:
         return f'{n} candidats (> {rules["max_candidats"]})'
-    country = c.get('country') or ''
+    country = str(c.get('country') or '')
     for p in rules.get('pays_exclus') or []:
-        if country and (norm(country) == norm(p) or (len(norm(p)) > 3 and _has(country, p))):
+        if country and _meme_pays(country, p):
             return f'pays exclu : {country}'
     sauf = rules.get('pays_exclus_sauf') or {}
-    if country and any(norm(country) == norm(p) or (len(norm(p)) > 3 and _has(country, p)) for p in sauf.get('pays') or []):
+    if country and any(_meme_pays(country, p) for p in sauf.get('pays') or []):
         blob = ' '.join(str(c.get(k) or '') for k in ('role', 'company', 'notes', 'description'))
         if not any(_has(blob, m) for m in sauf.get('mots') or []):
             return f'pays exclu hors secteur visé : {country}'
@@ -654,7 +718,8 @@ def add_prospects(path, use_seen=True):
     for c, reason in [(c, None) for c in passed] + rejected:
         oid = next_id(st)  # identifiant definitif des la creation : le meme dans le tracker, drafts/<id>/ et le tableau de bord
         # un fichier de candidats (ecrit par un agent) ne fixe ni numero, ni etape, ni relances, ni entretiens
-        c = {k: v for k, v in c.items() if k not in RESERVED_KEYS}
+        # valeurs scalaires seulement (un objet ferait echouer sync) et sans demi-paires UTF-16 (refusees par SQLite)
+        c = {_sans_surrogates(str(k)): _scalaire(v) for k, v in c.items() if k not in RESERVED_KEYS}
         o = {**c, 'id': oid, 'stage': 'Prospect', 'date_found': today().isoformat(), 'created_at': now()}
         if reason:
             o.update({'stage': 'Écartée', 'status': 'Discarded', 'no_tracker': True, 'notes': f'Préfiltre : {reason}'})
@@ -784,8 +849,7 @@ def score(oid, path):
     if not isinstance(ev.get('criteres'), dict):  # ancien format sans enveloppe : on l'accepte et on le normalise
         ev = {'criteres': {k: v for k, v in ev.items() if isinstance(v, dict) and 'note' in v},
               'eliminatoires': ev.get('eliminatoires', []), **({'salaire': ev['salaire']} if 'salaire' in ev else {})}
-        with open(path, 'w', encoding='utf-8') as f:
-            json.dump(ev, f, ensure_ascii=False, indent=1)
+        _write_text(path, json.dumps(ev, ensure_ascii=False, indent=1))
     st = load_state()
     o = st['offers'][oid]
     total_w = sum(c['poids'] for c in crit['criteres'].values())
@@ -857,30 +921,92 @@ def score(oid, path):
 
 
 # ---------- edition ----------
-def set_fields(oid, pairs):
+# nom de dossier sous Candidatures/ : lettres, chiffres, espace, . & ' - ; un seul niveau, « / » final permis
+FOLDER_RE = re.compile(r"(?!\.)[\w .&'-]+/?")
+# cles qu'un fichier --from ne fixe jamais (attribuees ou calculees par les scripts : applied, score, done, sync)
+SCRIPT_KEYS = RESERVED_KEYS - {'stage', 'status', 'interviews', 'followup_on', 'approche_directe'}
+SURROGATES = re.compile(r'[\ud800-\udfff]')
+
+
+def _sans_surrogates(v):
+    """Retire les demi-paires UTF-16 isolees (JSON « \\udc80 ») : SQLite et Excel les refusent."""
+    if isinstance(v, str):
+        return SURROGATES.sub('', v)
+    if isinstance(v, list):
+        return [_sans_surrogates(x) for x in v]
+    if isinstance(v, dict):
+        return {_sans_surrogates(str(k)): _sans_surrogates(x) for k, x in v.items()}
+    return v
+
+
+def _scalaire(v):
+    """Valeur d'un fichier de candidats ramenee a un scalaire : objet ou liste -> texte JSON ; texte sans demi-paires."""
+    if isinstance(v, (dict, list, tuple)):
+        v = json.dumps(v, ensure_ascii=False, default=str)
+    elif v is not None and not isinstance(v, (str, int, float, bool)):
+        v = str(v)
+    return _sans_surrogates(v)
+
+
+def _valider(k, v):
+    """Controle commun a `set` et `set --from`. Renvoie la valeur (eventuellement normalisee) ou arrete le script."""
+    if k in ('id', 'no'):
+        raise SystemExit(f"{k} ne se change pas par set (attribue par le script)")
+    if not re.fullmatch(r'[A-Za-z_][\w]*', k):
+        raise SystemExit(f'Cle invalide : {k!r}')
+    if k == 'stage' and v not in STAGES:
+        raise SystemExit(f'Etape inconnue: {v} (attendu: {STAGES})')
+    if k == 'status' and v not in STATUSES:
+        raise SystemExit(f'Statut inconnu: {v} (attendu: {STATUSES})')
+    if k == 'folder' and v not in (None, ''):
+        f = re.sub(r'^Candidatures/', '', str(v).strip().replace('\\', '/'))
+        if '..' in f or not FOLDER_RE.fullmatch(f):
+            raise SystemExit(f"Dossier refuse : {v!r} (un seul nom sous Candidatures/, ex. « Acme/ » : "
+                             "lettres, chiffres, espace, . & ' -, sans « .. », lecteur ni sous-dossier)")
+        v = f
+    if k == 'interviews' and not (isinstance(v, list) and all(isinstance(x, dict) for x in v)):
+        raise SystemExit('interviews : liste d\'objets attendue ([{"at": "AAAA-MM-JJTHH:MM", ...}])')
+    return _sans_surrogates(v)
+
+
+def _appliquer(oid, items, origine='set'):
     st = load_state()
     o = st['offers'][oid]
-    for p in pairs:
-        k, v = p.split('=', 1)
-        if k in ('id', 'no'):
-            raise SystemExit(f"{k} ne se change pas par set (attribue par le script)")
-        try:
-            v = json.loads(v)
-        except ValueError:
-            pass
-        if k == 'stage' and v not in STAGES:
-            raise SystemExit(f'Etape inconnue: {v} (attendu: {STAGES})')
-        if k == 'status' and v not in STATUSES:
-            raise SystemExit(f'Statut inconnu: {v} (attendu: {STATUSES})')
-        o[k] = v
+    for k, v in items:
+        o[k] = _valider(k, v)
     if o.get('stage') in CLOSED:  # offre close : plus aucune relance à venir ; les faites restent
         o['followups'] = done_followups(o)
         o['followup_on'] = None
         o['discuter'] = None
     o['updated_at'] = now()
-    log(st, f'set {oid} ' + ' '.join(x.split('=')[0] for x in pairs))
+    log(st, f'{origine} {oid} ' + ' '.join(k for k, _ in items))
     save_state(st)
-    print(json.dumps({k: o.get(k) for k in [p.split('=')[0] for p in pairs]}, ensure_ascii=False))
+    print(json.dumps({k: o.get(k) for k, _ in items}, ensure_ascii=False))
+
+
+def set_fields(oid, pairs):
+    items = []
+    for p in pairs:
+        k, v = p.split('=', 1)
+        try:
+            v = json.loads(v)
+        except ValueError:
+            pass
+        items.append((k, v))
+    _appliquer(oid, items)
+
+
+def set_from(oid, path):
+    """`set <id> --from <fichier.json>` : valeurs lues dans un fichier ecrit par l'outil Write, jamais sur la ligne de
+    commande (un texte venu d'une offre entre guillemets doubles y executerait « $(...) »). Memes controles que set,
+    plus le refus des cles fixees par les scripts (numero, score, verdict, relances, dates de candidature...)."""
+    data = _read_json(path, encoding='utf-8-sig')
+    if not isinstance(data, dict) or not data:
+        raise SystemExit(f'{path} : objet JSON {{"cle": valeur, ...}} non vide attendu.')
+    interdites = sorted(k for k in data if k in SCRIPT_KEYS)
+    if interdites:
+        raise SystemExit(f'Cles refusees dans --from (fixees par les scripts) : {interdites}')
+    _appliquer(oid, list(data.items()), origine='set --from')
 
 
 def applied(oid, d=None):
@@ -976,21 +1102,67 @@ def doc_text(path):
     return _read_text(path)
 
 
+# nombre : groupes de milliers (espace, espace insecable, point ou virgule) puis decimales eventuelles
+NUM_RE = re.compile(r'\d{1,3}(?:[ \u00a0\u202f.,]\d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)?')
+# telephones (+33 6 12 34 56 78, 06.12.34.56.78) et dates (03/12/2026) : retires avant de compter les chiffres
+PHONE_TXT = re.compile(r'\+\d{1,3}[\s.]?(?:\(0\)\s?)?\d(?:[\s.-]?\d{1,4}){3,}|\b0\d(?:[\s.-]?\d{2}){4}\b')
+DATE_TXT = re.compile(r'\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b')
+
+
+def nombre(tok):
+    """Forme canonique d'un nombre : « 1 200 », « 1,200 », « 1.200 » -> 1200 ; « 4,5 » -> 4.5 ; « 007 » -> 7."""
+    s = re.sub(r'[\s\u00a0\u202f]', '', tok)
+    if '.' in s and ',' in s:  # le dernier separateur est la virgule decimale
+        dec = max(s.rfind('.'), s.rfind(','))
+        s = re.sub(r'[.,]', '', s[:dec]) + '.' + s[dec + 1:]
+    elif re.fullmatch(r'\d{1,3}(?:[.,]\d{3})+', s):  # groupes de trois chiffres : milliers
+        s = re.sub(r'[.,]', '', s)
+    else:
+        s = s.replace(',', '.')
+    ent, _, dec = s.partition('.')
+    ent, dec = ent.lstrip('0') or '0', dec.rstrip('0')
+    return f'{ent}.{dec}' if dec else ent
+
+
+def nombres(texte):
+    """Ensemble des nombres (forme canonique) d'un texte, telephones et dates exceptes."""
+    texte = DATE_TXT.sub(' ', PHONE_TXT.sub(' ', texte or ''))
+    return {nombre(t) for t in NUM_RE.findall(texte)}
+
+
+def chiffres_hors_sources(texte, sources):
+    """Nombres du document absents, comme nombres entiers (pas comme sous-chaine), de l'ensemble des sources."""
+    admis = nombres(sources) | {nombre(n) for n in PLAN_NUMS}
+    return sorted(n for n in nombres(texte) - admis if not re.fullmatch(r'(?:19|20)\d\d', n))
+
+
 def check_doc(path, *sources):
-    """Chiffres absents des sources, formules interdites, marqueurs IA. Code retour 1 si probleme."""
+    """Chiffres absents des sources, formules interdites, marqueurs IA. Code retour 1 si probleme.
+    Sources de faits : Story Bank, Modeles_CV.md, career_profile.md et les fichiers passes en argument.
+    Le texte de l'offre (--offre <offre.md>, ou tout fichier nomme offre.md) n'est jamais une source de faits :
+    ses chiffres repris dans le document sont seulement listes (chiffres_de_l_offre) pour verification."""
+    offres, autres, args = [], [], list(sources)
+    while args:
+        p = args.pop(0)
+        if p == '--offre' and args:
+            offres.append(args.pop(0))
+        elif os.path.basename(p).lower() == 'offre.md':
+            offres.append(p)
+        else:
+            autres.append(p)
     refs = [os.path.join(ROOT, '..', '.claude', 'references', 'story-bank.md'),
             os.path.join(ROOT, '..', 'CV', 'Modeles_CV.md'), os.path.join(ROOT, '..', 'CV', 'career_profile.md')]
-    srcs = [*refs, *sources]
+    srcs = [*refs, *autres]
     if not os.path.exists(refs[0]):
         print('Story Bank introuvable : controle impossible.', file=sys.stderr)
         sys.exit(2)
     src = ' '.join(doc_text(p) for p in srcs if os.path.exists(p))
     t = doc_text(path)
-    clean = lambda x: re.sub(r'[\s.,+−-]', '', x)
-    src_c = clean(src)
-    nums = sorted({n for n in re.findall(r'\d[\d.,]*\d|\d', t) if clean(n) not in src_c and not re.fullmatch(r'20\d\d', n) and n not in PLAN_NUMS and not PHONE.fullmatch(n)})
+    nums = chiffres_hors_sources(t, src)
+    offre = nombres(' '.join(doc_text(p) for p in offres if os.path.exists(p)))
     low = t.lower()
     issues = {'chiffres_hors_sources': nums,
+              'chiffres_de_l_offre': [n for n in nums if n in offre],  # admis seulement s'ils decrivent l'offre (reference...)
               'formules_interdites': [b.strip() for b in BANNED if b in low],
               'marqueurs_ia': [w for w in AI_WORDS if w in low],
               'tirets_longs': t.count('—')}
@@ -1212,8 +1384,7 @@ def export_dashboard():
             [{'table': 'palier', **p} for p in pal] + [{'table': 'reponse', **r} for r in rep] + [{'table': 'stat', **x} for x in s] +
             [{'table': 'critere', **c} for c in crit_rows] + [{'table': 'parametre', **x} for x in parametres_rows()] +
             [{'table': 'entretien', **e} for e in itw_rows])
-    with open(os.path.join(out, 'pipeline.json'), 'w', encoding='utf-8') as f:
-        json.dump(rows, f, ensure_ascii=False)
+    _write_text(os.path.join(out, 'pipeline.json'), json.dumps(rows, ensure_ascii=False))
     print(json.dumps({'offres': len(offres), 'echeances': len(ech), 'paliers': len(pal), 'reponses': len(rep), 'stats': len(s),
                       'fichier': os.path.join(out, 'pipeline.json')}))
 
@@ -1306,8 +1477,7 @@ def stats(md=False):
                 t = lambda x: '—' if x is None else f'{x} %'
                 lines.append(f"| {r['valeur']} | {r['evaluees']} | {r['candidatures']} | {r['reponses']} | {r['entretiens']} | {t(r['taux_reponse'])} | {t(r['taux_entretien'])} |")
         lines.append('')
-    with open(path, 'w', encoding='utf-8') as f:
-        f.write('\n'.join(lines))
+    _write_text(path, '\n'.join(lines))
     print(path)
 
 
@@ -1538,7 +1708,7 @@ def main(a):
         'ats': lambda: ats(a[1], a[2]),
         'add-prospects': lambda: add_prospects(a[1], use_seen='--from-veille' not in a),
         'score': lambda: score(a[1], a[2]),
-        'set': lambda: set_fields(a[1], a[2:]),
+        'set': lambda: set_from(a[1], a[3]) if a[2:3] == ['--from'] else set_fields(a[1], a[2:]),
         'applied': lambda: applied(a[1], arg(2)),
         'done': lambda: done(a[1], a[2]),
         'due': due,
@@ -1553,6 +1723,7 @@ def main(a):
         'check': lambda: check_doc(a[1], *a[2:]),
         'migrate': migrate,
         'check-data': check_data,
+        'check-criteres': lambda: _print({'ok': True, 'cles': sorted(_yaml() or {})}),  # YAML lisible (sans py -c)
         'restore': lambda: restore(arg(1)),
         'find': lambda: find(a[1:]),
         'show': lambda: print(json.dumps(load_state()['offers'][a[1]], ensure_ascii=False, separators=(',', ':'))),

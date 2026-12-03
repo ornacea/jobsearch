@@ -45,12 +45,22 @@ def alias_utilisateur():
     return {k: v for k, v in (utilisateur().get('pays_alias') or {}).items() if k and v}
 
 
+# Variantes courantes (codes à 3 lettres, noms anglais) vers le code ISO : « USA (Texas) », « U.S.A. », « UK »…
+ALIAS_COMMUNS = {'USA': 'US', 'U S A': 'US', 'U S': 'US', 'United States': 'US', 'United States of America': 'US',
+                 'Etats Unis d Amerique': 'US', 'UK': 'GB', 'U K': 'GB', 'United Kingdom': 'GB', 'Great Britain': 'GB',
+                 'UAE': 'AE', 'United Arab Emirates': 'AE'}
+
+
 def table(alias=None):
     """{norm(code, nom ou alias) : libellé}. `alias` : celui de utilisateur.json si omis."""
     t = {}
-    for iso, nom in codes_iso().items():
+    isos = codes_iso()
+    for iso, nom in isos.items():
         t[norm(iso)] = nom
         t[norm(nom)] = nom
+    for a, iso in ALIAS_COMMUNS.items():
+        if iso in isos:
+            t.setdefault(norm(a), isos[iso])
     for a, nom in (alias_utilisateur() if alias is None else alias).items():
         t[norm(a)] = nom
     return t

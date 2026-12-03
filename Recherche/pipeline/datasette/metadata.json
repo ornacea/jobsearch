@@ -1,6 +1,7 @@
 {
   "title": "Pipeline emploi — base",
   "description": "Lecture seule de pipeline/pipeline.db. Toute modification passe par Claude (pipeline.py set). Les booléens (relance faite, réponse traitée) et les champs rares sont dans la colonne JSON extra.",
+  "allow": {"id": "root"},
   "databases": {
     "pipeline": {
       "tables": {

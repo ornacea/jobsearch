@@ -22,7 +22,7 @@ Recherche/
     mods/pipeline/     ← SOURCE UNIQUE du mod et du skill (skills/pipeline-emploi/SKILL.md = règles, etapes/*.md = une étape par fichier)
     docs/              ← guide
     artefacts/         ← sources et liens des 3 pages claude.ai (README.md) ; éditeur Géographie
-    datasette/         ← consultation de pipeline.db en lecture seule : metadata.json (8 requêtes), lancer.ps1 → http://127.0.0.1:8001/pipeline
+    datasette/         ← consultation de pipeline.db en lecture seule : metadata.json (8 requêtes), lancer.ps1 → http://127.0.0.1:8001/pipeline (accès root seulement : adresse de connexion à usage unique ouverte par lancer.ps1)
 .claude/skills/      ← candidature, prep-entretien, linkedin-humanizer… (lus, jamais modifiés)
 .claude/references/  ← story-bank.md, voice-profile.md (copie unique)
 ```

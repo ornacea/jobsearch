@@ -55,14 +55,38 @@ def run(args):
 
 APPELS = []  # heures des derniers reports (limite de débit : une page qui boucle ne remplit ni le disque ni la session)
 MIN_ECART, MAX_HEURE = 5, 20
+# Heures gardées sur disque (drafts/, non versionné) : redémarrer le serveur ne remet plus le compteur à zéro.
+APPELS_FICHIER = os.path.join(ES, 'pipeline', 'drafts', '.geo_appels.json')
+
+
+def _charger_appels():
+    try:
+        with open(APPELS_FICHIER, encoding='utf-8') as f:
+            v = json.load(f)
+        return [float(x) for x in v if isinstance(x, (int, float))] if isinstance(v, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _garder_appels():
+    try:
+        os.makedirs(os.path.dirname(APPELS_FICHIER), exist_ok=True)
+        tmp = APPELS_FICHIER + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(APPELS, f)
+        os.replace(tmp, APPELS_FICHIER)
+    except OSError:
+        pass  # disque indisponible : la limite reste appliquée en mémoire
 
 
 def trop_frequent(maintenant=None):
     t = time.time() if maintenant is None else maintenant
-    APPELS[:] = [x for x in APPELS if t - x < 3600]
+    APPELS[:] = sorted(set(APPELS) | set(_charger_appels()))
+    APPELS[:] = [x for x in APPELS if 0 <= t - x < 3600]
     if (APPELS and t - APPELS[-1] < MIN_ECART) or len(APPELS) >= MAX_HEURE:
         return True
     APPELS.append(t)
+    _garder_appels()
     return False
 
 

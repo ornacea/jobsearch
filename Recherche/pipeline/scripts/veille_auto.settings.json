@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": ["Edit", "MultiEdit", "NotebookEdit", "PowerShell", "Monitor"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|WebFetch|mcp__.*",
+        "hooks": [{ "type": "command", "command": "py -3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/garde_pipeline.py\"", "timeout": 10 }]
+      }
+    ]
+  }
+}
