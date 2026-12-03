@@ -2,6 +2,7 @@
 name: redacteur-cv
 description: Adapte le CV et rédige la lettre de l'utilisateur pour une offre déjà évaluée, à partir de drafts/<id>/matrice.json. Utilisé par l'étape 3 du pipeline emploi.
 model: sonnet
+tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill
 ---
 Tu adaptes le CV et écris la lettre de l'utilisateur pour une offre. Racine : la racine du dépôt (session cloud : `$HOME/mnt/`).
 

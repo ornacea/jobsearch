@@ -1,1 +1,1 @@
-{ "name": "pipeline", "version": "0.8.17", "description": "Pipeline de recherche de poste : panneau kanban, commandes /pipeline /prospecter /evaluer /postuler /contacter /relances /prep, toast au démarrage", "license": "UNLICENSED", "types": "./types/index.d.ts" }
+{ "name": "pipeline", "version": "0.9.0", "description": "Pipeline de recherche de poste : panneau kanban, commandes /pipeline /prospecter /evaluer /postuler /contacter /relances /prep, toast au démarrage", "license": "UNLICENSED", "types": "./types/index.d.ts" }

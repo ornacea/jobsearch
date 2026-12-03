@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Card, Due, Itw, Milestone, Pend, Snap } from '../types'
 import { ENV_FERMEE, ENV_OUVERTE } from './enveloppes'
-import { chargerUtilisateur, externalAction, isFinalAction, rediger, utilisateur } from './quality'
+import { chargerUtilisateur, externalAction, isFinalAction, readOnlyDenied, rediger, utilisateur } from './quality'
 import type { RedigerInput } from './quality'
 
 // Dossiers : racine du projet de la session (une session en worktree lit les données du dépôt principal,
@@ -231,15 +231,23 @@ export function isYes(text: string | null | undefined): boolean {
   const t = (text ?? '').toLowerCase().replace(/[\s.,;:!?'’"«»–-]+/g, ' ').trim()
   if (!t || t.split(' ').length > 8) return false
   if (/\b(non|pas|jamais|annule|stop|attends?|no|don t)\b/.test(t)) return false
-  return /^(oui|ok|okay|yes|go|vas y|envoie|envoie le|envoie la|envoie les|c est bon|valide|confirme|retente)\b/.test(t)
+  // « GO » n'en fait pas partie : c'est la réponse à la question GO / NO-GO, pas un accord d'envoi.
+  return /^(oui|ok|okay|yes|vas y|envoie|envoie le|envoie la|envoie les|c est bon|valide|confirme|retente)\b/.test(t)
+}
+
+/** Origines d'un message qui viennent de l'utilisateur lui-même : sa saisie, le pont Remote Control, l'hôte (app, SDK).
+ *  Une notification de tâche, une autre session, un relais ou un plugin n'arme jamais un accord d'envoi. */
+export function fromUser(origin: { kind?: string } | null | undefined): boolean {
+  return ['composer', 'bridge', 'sdk'].includes(origin?.kind ?? '')
 }
 
 /** Nombre d'envois couverts par un accord : 2 pour « les deux » / « both », le nombre écrit (2 à 9), sinon 1. */
 export function yesCount(text: string | null | undefined): number {
   const t = (text ?? '').toLowerCase()
   if (/\b(les deux|both|tous les deux|toutes les deux)\b/.test(t)) return 2
-  const m = t.match(/\b(?:les )?([2-9])\b/)
-  if (m) return Number(m[1])
+  // Seulement « les 3 » ou « 3 envois » : un chiffre quelconque (« l'offre 7 ») ne vaut pas plusieurs envois.
+  const m = t.match(/\bles ([2-9])\b|\b([2-9]) (?:envois|messages|mails|invitations|inmails)\b/)
+  if (m) return Number(m[1] ?? m[2])
   const w: Record<string, number> = { trois: 3, quatre: 4, cinq: 5 }
   for (const [k, v] of Object.entries(w)) if (new RegExp(`\\bles ${k}\\b`).test(t)) return v
   return 1
@@ -599,7 +607,7 @@ export const register: Register = on => {
   // La confirmation expire après 10 minutes et tout autre message de l'utilisateur la désarme.
   on('prompt.submit', async ($, e, next) => {
     await registerTools($)
-    if (!e.isMeta && !e.command) {
+    if (!e.isMeta && !e.command && fromUser(e.origin)) {
       const yes = isYes(e.text)
       const until = yes ? (await $.clock.now()) + CONFIRM_TTL : 0
       const left = yes ? yesCount(e.text) : 0
@@ -612,6 +620,12 @@ export const register: Register = on => {
   // Garde-fou : toute action externe (envoi, connexion, InMail, soumission) demande une confirmation, une par action.
   // Une confirmation couvre les étapes préparatoires (« Se connecter ») et n'est consommée que par le geste final (« Envoyer »).
   on('tool.call', async ($, e, next) => {
+    // Sous-agents de lecture (veilleur Gmail, prospecteur, évaluateur, vérificateur) : aucun outil qui écrit ou agit au dehors.
+    if (e.agentId && (e.tool as string).startsWith('mcp__')) {
+      const type = (await $.agent.list()).find(a => a.id === e.agentId)?.type
+      const why = readOnlyDenied(type, e.tool as string)
+      if (why) return { deny: why }
+    }
     const what = externalAction(e.tool, e as unknown as Record<string, unknown>)
     if (!what) return next(e)
     const isFinal = isFinalAction(what)

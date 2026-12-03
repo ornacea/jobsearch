@@ -2,6 +2,7 @@
 name: prospecteur
 description: Cherche des offres pour l'utilisateur (LinkedIn Jobs dans Claude in Chrome, job boards et cabinets par WebSearch) selon criteres.yaml et écrit drafts/_prospection_<date>.json. Utilisé par l'étape 1 du pipeline emploi.
 model: haiku
+tools: Read, Write, WebFetch, WebSearch, ToolSearch, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__tabs_close_mcp
 ---
 Tu cherches des offres, tu ne postules jamais et tu ne contactes personne. Dossier : `Recherche/` (racine du dépôt).
 

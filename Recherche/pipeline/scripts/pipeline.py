@@ -348,8 +348,25 @@ def tracker_sig():
     return f'{s.st_size}:{s.st_mtime_ns}'
 
 
+CTRL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')  # refuses par Excel (copier-coller de PDF) : bloqueraient sync
+XL_MAX = 32767  # longueur maximale d'une cellule Excel
+RESERVED_KEYS = {'id', 'no', 'no_tracker', 'stage', 'status', 'interviews', 'followups', 'followup_on', 'applied_on',
+                 'approche_directe', 'pipeline_managed', 'score', 'verdict', 'discuter', 'created_at', 'updated_at'}
+
+
 def _cell(k, v):
-    return datetime.fromisoformat(str(v)[:10]) if k in DATE_KEYS and v else v
+    if k in DATE_KEYS and v:
+        return datetime.fromisoformat(str(v)[:10])
+    if isinstance(v, str):
+        v = CTRL.sub(' ', v)[:XL_MAX]
+    return v
+
+
+def _set_cell(c, v):
+    """Ecrit une valeur ; un texte venu d'une offre n'est jamais une formule (« =WEBSERVICE(...) » exfiltrerait le tracker)."""
+    c.value = v
+    if isinstance(v, str) and v.startswith('='):
+        c.data_type = 's'
 
 
 def sync(dry=False):
@@ -373,7 +390,8 @@ def sync(dry=False):
             o['id'] = new_id
             offers[new_id] = offers.pop(oid)
             old_d, new_d = os.path.join(PIPE, 'drafts', oid), os.path.join(PIPE, 'drafts', new_id)
-            if not dry and os.path.isdir(old_d) and not os.path.exists(new_d):
+            # un identifiant comme « ../Candidatures » sortirait de drafts/ : seuls lettres, chiffres, _ et - sont suivis
+            if not dry and re.fullmatch(r'[\w-]+', oid) and os.path.isdir(old_d) and not os.path.exists(new_d):
                 os.rename(old_d, new_d)  # brouillons suivent le nouvel identifiant
             st.setdefault('alias', {})[oid] = new_id  # l'ancien identifiant reste utilisable (show, set, score...)
         log(st, f'numero tracker #{new_id} ({o.get("company")} - {o.get("role")}) ex-{oid}')
@@ -439,7 +457,7 @@ def export_tracker(rows_out):
             if to_json(c.value) != to_json(v):
                 if v is None and c.hyperlink:
                     c.hyperlink = None  # sinon openpyxl remet la cible du lien comme valeur
-                c.value = _cell(k, v)
+                _set_cell(c, _cell(k, v))
                 written += 1
     if added:  # listes deroulantes etendues aux nouvelles lignes
         for dv in ws.data_validations.dataValidation:
@@ -635,6 +653,8 @@ def add_prospects(path, use_seen=True):
     ids, out = [], []
     for c, reason in [(c, None) for c in passed] + rejected:
         oid = next_id(st)  # identifiant definitif des la creation : le meme dans le tracker, drafts/<id>/ et le tableau de bord
+        # un fichier de candidats (ecrit par un agent) ne fixe ni numero, ni etape, ni relances, ni entretiens
+        c = {k: v for k, v in c.items() if k not in RESERVED_KEYS}
         o = {**c, 'id': oid, 'stage': 'Prospect', 'date_found': today().isoformat(), 'created_at': now()}
         if reason:
             o.update({'stage': 'Écartée', 'status': 'Discarded', 'no_tracker': True, 'notes': f'Préfiltre : {reason}'})
@@ -842,6 +862,8 @@ def set_fields(oid, pairs):
     o = st['offers'][oid]
     for p in pairs:
         k, v = p.split('=', 1)
+        if k in ('id', 'no'):
+            raise SystemExit(f"{k} ne se change pas par set (attribue par le script)")
         try:
             v = json.loads(v)
         except ValueError:
@@ -1087,6 +1109,9 @@ def dossier_candidature(o):
     """Dossier de l'offre sous Candidatures/ : champ folder (avec ou sans le prefixe Candidatures/), sinon le nom de l'entreprise."""
     f = (o.get('folder') or '').strip().replace('\\', '/')
     f = re.sub(r'^Candidatures/', '', f).strip('/')
+    # rester sous Candidatures/ : ni chemin absolu (« C:/... »), ni remontée (« .. »)
+    if re.match(r'^[A-Za-z]:', f) or '..' in f.split('/'):
+        f = ''
     if f and os.path.isdir(os.path.join(CANDIDATURES, f)):
         return f
     co = first(o.get('company') or '')

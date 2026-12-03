@@ -122,7 +122,9 @@ def bareme(sel, idx, notes):
 
 
 def _q(s):
-    return '"' + str(s).replace('\\', '\\\\').replace('"', '\\"') + '"'
+    # chaîne JSON = chaîne YAML entre guillemets : retours à la ligne et caractères de contrôle échappés
+    # (un retour à la ligne brut permettait d'injecter des clés dans criteres.yaml, éliminatoires compris)
+    return json.dumps(str(s), ensure_ascii=False)
 
 
 def _niv(v):
@@ -159,9 +161,12 @@ def lire_notes(texte):
     notes = {}
     if m:
         for ligne in m.group(1).splitlines():
-            mm = re.match(r'\s+"([^"]+)":\s+"(.*)"\s*$', ligne)
+            mm = re.match(r'\s+("(?:[^"\\]|\\.)+"):\s+("(?:[^"\\]|\\.)*")\s*$', ligne)
             if mm:
-                notes[mm.group(1)] = mm.group(2).replace('\\"', '"')
+                try:
+                    notes[json.loads(mm.group(1))] = json.loads(mm.group(2))
+                except ValueError:
+                    continue
     return notes
 
 
@@ -212,12 +217,19 @@ def nouveau_texte(texte, sel, idx):
 
 def _normaliser(sel, idx):
     """Contrôle les codes et niveaux de la sélection ; retire les niveaux 0 et convertit les anciens paliers."""
-    inconnus = ([k for k in (sel.get('pays') or {}) if k not in idx['pays']]
+    continents = {p.get('continent') for p in idx['pays'].values()}
+    inconnus = ([k for k in (sel.get('continents') or {}) if k not in continents]
+                + [k for k in (sel.get('pays') or {}) if k not in idx['pays']]
                 + [k for k in (sel.get('regions') or {}) if k not in idx['regions']])
     if inconnus:
-        raise SystemExit(f"zones inconnues : {', '.join(inconnus[:10])}")
+        raise SystemExit(f"zones inconnues : {', '.join(map(repr, inconnus[:10]))}")
+    s = sel.get('sauvegarde_le') or ''
+    if not isinstance(s, str) or (s and not re.fullmatch(r'\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?', s)):
+        raise SystemExit(f"sauvegarde_le invalide : {str(s)[:40]!r} (date ISO attendue)")
     for grp in ('continents', 'pays', 'regions'):
         for k, v in list((sel.get(grp) or {}).items()):
+            if isinstance(v, bool) or not isinstance(v, (int, float, type(None))):
+                raise SystemExit(f"niveau non numérique pour {k!r}")
             if v is not None and float(v) == 0.0:  # Exclu = non coché
                 del sel[grp][k]
                 continue
@@ -240,14 +252,30 @@ def apply(path, dry=False):
                                         'criteres.yaml (actuel)', 'criteres.yaml (nouveau)', n=1))
     print(diff or 'Aucun changement.')
     if not dry and diff:
+        controler(old, new)  # avant d'écrire : un fichier cassé ou des critères changés ne sont jamais écrits
         bk = os.path.join(PIPE, 'backups', f"criteres_{datetime.datetime.now():%Y%m%d%H%M%S}.yaml")
         os.makedirs(os.path.dirname(bk), exist_ok=True)
         shutil.copy(CRITERES, bk)
         with open(CRITERES, 'w', encoding='utf-8', newline='\n') as f:
             f.write(new)
-        import yaml
-        yaml.safe_load(new)  # contrôle de syntaxe
         print(f"Écrit. Sauvegarde : {bk}")
+
+
+def _hors_geo(d):
+    """criteres.yaml sans ce que geo-apply a le droit de changer : le bloc geographie_zones et le critère geographie."""
+    d = {k: v for k, v in (d or {}).items() if k != 'geographie_zones'}
+    return {k: ({kk: vv for kk, vv in v.items() if kk != 'geographie'} if isinstance(v, dict) else v) for k, v in d.items()}
+
+
+def controler(old, new):
+    """Le nouveau texte doit être du YAML valide et ne changer que la géographie (rien d'autre, éliminatoires compris)."""
+    import yaml
+    try:
+        n = yaml.safe_load(new)
+    except yaml.YAMLError as e:
+        raise SystemExit(f"criteres.yaml non écrit : YAML invalide ({str(e)[:200]})")
+    if _hors_geo(yaml.safe_load(old)) != _hors_geo(n):
+        raise SystemExit("criteres.yaml non écrit : la sélection changerait autre chose que la géographie")
 
 
 def zone_rows():

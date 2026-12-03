@@ -107,11 +107,22 @@ test('garde-fou : « Oui » tapé dans le chat vaut une confirmation, une seule 
   engine(on, 'Non')
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.prompt.submit({ text: 'OUI' } as any)
+  await $.prompt.submit({ text: 'OUI', origin: { kind: 'composer' } } as any)
   const r1: any = await $.tool.call({ tool: 'mcp__Gmail__send_message', to: ['a@b.c'], subject: 'Hi' } as any)
   expect(r1.result?.ran).toBe('mcp__Gmail__send_message')
   const r2: any = await $.tool.call({ tool: 'mcp__Gmail__send_message', to: ['a@b.c'], subject: 'Hi' } as any)
   expect(r2.deny).toContain('refusée')
+})
+
+test("garde-fou : un « Oui » venu d'une notification ou d'une autre session n'arme rien", async ($, on) => {
+  engine(on, 'Non')
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const kind of ['task-notification', 'peer-send-message']) {
+    await $.prompt.submit({ text: 'Oui', origin: { kind } } as any)
+    const r: any = await $.tool.call({ tool: 'mcp__Gmail__send_message', to: ['a@b.c'], subject: 'Hi' } as any)
+    expect(r.deny).toContain('refusée')
+  }
 })
 
 const BROWSER = 'mcp__Claude_Browser__computer'
@@ -127,7 +138,7 @@ test('garde-fou : un « Oui » dans le chat couvre « Se connecter » puis « En
   engine(on, 'Non')
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.prompt.submit({ text: 'Oui, une fois' } as any)
+  await $.prompt.submit({ text: 'Oui, une fois', origin: { kind: 'composer' } } as any)
   const prep: any = await $.tool.call(click('Choisit Se connecter avec Alex Martin'))
   expect(prep.result?.ran).toBe(BROWSER)
   const send: any = await $.tool.call(click('Envoie l’invitation avec note à Alex Martin'))

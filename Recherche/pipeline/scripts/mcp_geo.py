@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -52,9 +53,24 @@ def run(args):
                           encoding='utf-8', timeout=120)
 
 
+APPELS = []  # heures des derniers reports (limite de débit : une page qui boucle ne remplit ni le disque ni la session)
+MIN_ECART, MAX_HEURE = 5, 20
+
+
+def trop_frequent(maintenant=None):
+    t = time.time() if maintenant is None else maintenant
+    APPELS[:] = [x for x in APPELS if t - x < 3600]
+    if (APPELS and t - APPELS[-1] < MIN_ECART) or len(APPELS) >= MAX_HEURE:
+        return True
+    APPELS.append(t)
+    return False
+
+
 def appliquer(sel):
     if not isinstance(sel, dict) or not all(isinstance(sel.get(k), dict) for k in ('continents', 'pays', 'regions')):
         return {'ok': False, 'erreur': 'Sélection invalide : continents, pays et regions attendus.'}
+    if trop_frequent():
+        return {'ok': False, 'erreur': f'Trop de reports : au plus un toutes les {MIN_ECART} s et {MAX_HEURE} par heure. Réessayer plus tard.'}
     path = os.path.join(ES, 'pipeline', 'drafts', f"_geo_{datetime.now():%Y%m%d%H%M%S}.json")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
