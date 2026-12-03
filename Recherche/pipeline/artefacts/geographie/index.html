@@ -437,7 +437,7 @@ tr.sel td { background: var(--bg); }
       message('criteres.yaml est à jour. Cliquez « Ouvrir les paramètres » : la carte du tableau de bord affichera ces zones.');
     } else {
       statut('Report impossible.', true);
-      message(`${rep && rep.erreur ? 'Le pipeline a refusé : ' + rep.erreur : err && err.code === 'cancelled' ? 'Report annulé.' : 'Le serveur pipeline-geo n\'a pas répondu (app Claude de l'ordinateur, dossier du dépôt ouvert ?).'}${codeErr(err)} Cliquez de nouveau « Fermer » pour ouvrir le tableau de bord sans report.`);
+      message(`${rep && rep.erreur ? 'Le pipeline a refusé : ' + rep.erreur : err && err.code === 'cancelled' ? 'Report annulé.' : 'Le serveur pipeline-geo n\'a pas répondu (app Claude de l\'ordinateur, dossier du dépôt ouvert ?).'}${codeErr(err)} Cliquez de nouveau « Fermer » pour ouvrir le tableau de bord sans report.`);
     }
   });
   $('sauver').addEventListener('click', async () => {
@@ -463,7 +463,7 @@ tr.sel td { background: var(--bg); }
       } else {
         S.etat = `Sauvegardé le ${quand}, pas encore reporté dans criteres.yaml : ce sera fait au prochain /pipeline sync.`;
         const pourquoi = rep && rep.erreur ? `le pipeline a refusé : ${rep.erreur}` :
-          !mcp || (err && (err.code === 'server_not_connected' || err.code === 'not_in_manifest')) ? 'le report direct ne marche que dans l\'app Claude de votre PC, avec le dossier du dépôt ouvert' :
+          !mcp || (err && (err.code === 'server_not_connected' || err.code === 'not_in_manifest')) ? 'le report direct ne marche que dans l\'app Claude de votre ordinateur, avec le dossier du dépôt ouvert' :
           err && err.code === 'cancelled' ? 'le report a été annulé' : 'le pipeline n\'a pas répondu';
         message(`Choix sauvegardés, mais ${pourquoi}${codeErr(err)}.`);
       }
