@@ -1,21 +1,51 @@
 <meta name="dash-one-writer">
 <style>
 .pe { display: grid; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); }
+/* Couleurs, un sens chacune :
+   - vert, orange, rouge (--color-ok, --color-warn, --color-bad) = statut seulement : avance ou GO, bientôt, en retard ou refus ;
+   - violet en 4 paliers = intensité : score, priorité d'un pays, taux, poids d'un critère (plus foncé = plus fort) ;
+   - bleu = écarté par vous (funnel) ; gris = en attente, non noté ou exclu.
+   Les paliers sont mêlés au fond du panneau : ils suivent le thème clair ou sombre. */
+.pe {
+  --pe-int: #6a4fc0;
+  --pe-int-4: var(--pe-int);
+  --pe-int-3: color-mix(in srgb, var(--pe-int) 66%, var(--color-panel));
+  --pe-int-2: color-mix(in srgb, var(--pe-int) 40%, var(--color-panel));
+  --pe-int-1: color-mix(in srgb, var(--pe-int) 18%, var(--color-panel));
+  --pe-ecarte: #2f6fd0;
+}
 .pe-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
-.pe-head p { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg-muted); }
-.pe-head b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
 .pe-tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); }
 .pe-tabs button { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); cursor: pointer; margin-bottom: -1px; }
 .pe-tabs button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
 .pe-page { display: grid; gap: var(--cds-gap-lg); }
-.pe-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--cds-gap-md); }
+/* Haut de page : la prochaine échéance qui compte, seule en grand ; un filet à gauche dit son urgence */
+.pe-cap { display: grid; gap: var(--cds-gap-xs); padding: var(--cds-pad-md) 0 var(--cds-pad-md) var(--cds-pad-lg); border-left: 4px solid var(--color-border-line); }
+.pe-cap.semaine { border-left-color: var(--color-warn); }
+.pe-cap.jour, .pe-cap.retard { border-left-color: var(--color-bad); }
+.pe-cap p { margin: 0; }
+.pe-cap-genre { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); align-items: baseline; color: var(--color-fg-muted); font-size: var(--cds-font-size-body); }
+.pe-cap-cd { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.pe-cap.semaine .pe-cap-cd { color: var(--color-warn); }
+.pe-cap.jour .pe-cap-cd, .pe-cap.retard .pe-cap-cd { color: var(--color-bad); }
+.pe-cap-qui { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem); line-height: 1.1; overflow-wrap: anywhere; }
+.pe-cap-quoi { color: var(--color-fg-muted); max-width: 72ch; }
+.pe-cap-ouvrir { justify-self: start; margin-top: var(--cds-gap-xs); font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-md); cursor: pointer; }
+.pe-cap-ouvrir:hover { border-color: var(--color-fg-muted); }
+/* Les cinq compteurs, sur une ligne compacte : le chiffre puis ce qu'il compte */
+.pe-kpis { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-lg); margin: 0; padding: var(--cds-pad-sm) 0; border-top: 1px solid var(--color-border-line); border-bottom: 1px solid var(--color-border-line); }
+.pe-kpi { display: flex; align-items: baseline; gap: var(--cds-gap-xs); }
+.pe-kpi dt { order: 2; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.pe-kpi dd { order: 1; margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-heading); font-variant-numeric: tabular-nums; }
+.pe-kpi dd.pe-alerte { color: var(--color-bad); }
 .pe-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
-.pe-kpi .lbl { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
-.pe-kpi .val { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; line-height: 1.2; }
-.pe-kpi.warn .val { color: var(--color-warn); }
-.pe-kpi .sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
 .pe h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
-.pe .note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-md); }
+.pe .note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-md); max-width: 72ch; }
+/* « Comment lire » : le détail d'une note, replié au pied du bloc */
+.pe-lire { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: var(--cds-gap-sm); }
+.pe-lire summary { cursor: pointer; width: max-content; }
+.pe-lire summary:hover { color: var(--color-fg); }
+.pe-lire p { margin: var(--cds-gap-xs) 0 0; max-width: 72ch; }
 .pe-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--cds-gap-md); align-items: start; }
 .pe-tbl { overflow: auto; max-height: 28rem; }
 .pe-tbl-long { max-height: 40rem; }
@@ -32,10 +62,27 @@
 .pe-tag { display: inline-block; padding: 0 var(--cds-pad-xs); border-radius: var(--cds-radius); border: 1px solid var(--color-border-line); white-space: nowrap; }
 .pe-tag.go { color: var(--color-ok); } .pe-tag.nogo { color: var(--color-bad); } .pe-tag.disc { color: var(--color-warn); }
 .st-fait { color: var(--color-ok); } .st-attente { color: var(--color-warn); } .st-echec { color: var(--color-bad); }
-.pe-pipe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: var(--cds-gap-md); align-items: start; }
-@media (max-width: 52rem) { .pe-pipe { grid-template-columns: 1fr; } }
-.pe-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--cds-gap-md); min-height: 10rem; }
-.pe-col { display: grid; align-content: start; gap: var(--cds-gap-xs); min-width: 0; }
+/* Focus clavier visible partout (onglets, lignes, cartes, boutons) */
+.pe :focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; border-radius: var(--cds-radius); }
+.pe-tbl tbody tr.click:focus-visible { outline-offset: -2px; }
+.pe-tbl tbody tr.click:focus-visible td { background: var(--color-bg); }
+/* Fiche de l'offre : panneau latéral ouvert sur place, au-dessus de l'onglet en cours */
+.pe-fiche { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 28rem); max-width: 100%; height: 100%; max-height: 100%; box-sizing: border-box; border: 0; border-left: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); padding: var(--cds-pad-lg); overflow: auto; box-shadow: var(--cds-shadow-popover); font-family: var(--font-anthropic-sans); }
+.pe-fiche::backdrop { background: rgb(0 0 0 / .28); }
+@media (prefers-reduced-motion: no-preference) { .pe-fiche[open] { animation: pe-glisse .18s ease-out; } }
+@keyframes pe-glisse { from { transform: translateX(2rem); opacity: 0; } }
+.pe-fhead { display: flex; justify-content: space-between; align-items: center; gap: var(--cds-gap-sm); margin-bottom: var(--cds-gap-sm); }
+.pe-fhead h2 { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); }
+.pe-fermer { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-sm); cursor: pointer; }
+.pe-fermer:hover { border-color: var(--color-fg-muted); }
+/* Journal des passes replié par défaut */
+.pe-journal summary { cursor: pointer; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+.pe-journal[open] summary { margin-bottom: var(--cds-gap-xs); }
+/* Colonnes de largeur fixe sur une seule rangée : l'ordre Prospect → Offre se lit toujours de gauche à droite ; défilement horizontal si l'écran est étroit */
+.pe-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(12.5rem, 1fr); gap: var(--cds-gap-md); min-height: 10rem; overflow-x: auto; padding-bottom: var(--cds-gap-sm); scroll-snap-type: x proximity; }
+.pe-col { display: grid; align-content: start; gap: var(--cds-gap-xs); min-width: 0; scroll-snap-align: start; }
+@media (max-width: 40rem) { .pe .pe-etroit { display: none; } }  /* colonnes secondaires, données par la fiche */
+@media print { .pe-board { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); overflow: visible; } }
 .pe-col h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0; display: flex; justify-content: space-between; gap: var(--cds-gap-sm); }
 .pe-col h3 .n { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
 .pe-colbody { display: grid; gap: var(--cds-gap-xs); max-height: 30rem; overflow: auto; }
@@ -47,12 +94,18 @@
 .pe-item .meta { color: var(--color-fg-muted); }
 .pe-item .due { color: var(--color-warn); }
 .pe-item .late { color: var(--color-bad); }
-.pe-fiche { position: sticky; top: var(--cds-gap-md); }
 .pe-fiche h3 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-sm); overflow-wrap: anywhere; }
 .pe-fiche dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--cds-gap-xs) var(--cds-gap-md); margin: 0; font-size: var(--cds-font-size-caption); }
 .pe-fiche dt { color: var(--color-fg-muted); }
 .pe-fiche dd { margin: 0; overflow-wrap: anywhere; }
 .pe-fiche a { color: inherit; }
+/* Fiche : poste, puis score, verdict et étape, puis les deux actions ; les lignes vides sont masquées */
+.pe-fiche .pe-fposte { margin: calc(-1 * var(--cds-gap-xs)) 0 var(--cds-gap-sm); color: var(--color-fg-muted); overflow-wrap: anywhere; }
+.pe-fcle { display: grid; gap: var(--cds-gap-sm); margin-bottom: var(--cds-gap-md); }
+.pe-fcle p { margin: 0; display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-sm); align-items: center; }
+.pe-fscore { font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-heading); font-variant-numeric: tabular-nums; }
+.pe-fiche .pe-fbtn { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-md); cursor: pointer; text-decoration: none; }
+.pe-fiche .pe-fbtn:hover { border-color: var(--color-fg-muted); }
 .pe-radar-box { margin-top: var(--cds-gap-md); border-top: 1px solid var(--color-border-line); padding-top: var(--cds-gap-md); }
 .pe-radar-box h4 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
 .pe-radar { position: relative; }
@@ -80,8 +133,9 @@
 .pe-frow .lseg .code { font-weight: var(--cds-font-weight-medium); }
 .pe-frow .sbar { display: flex; height: 1.25rem; border-radius: var(--cds-radius); overflow: hidden; gap: 1px; }
 .pe-frow .seg { min-width: 2px; font-size: 11px; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; cursor: default; }
-.pe .b85 { background: #1b6e3a; color: #fff; } .pe .b70 { background: #3f9e5c; color: #fff; } .pe .b55 { background: #9fd3a6; color: #10331c; }
-.pe .blow { background: #d0453f; color: #fff; } .pe .bnn { background: var(--cds-chart-muted); color: var(--color-fg); }
+/* Tranches de score : la gamme d'intensité, du plus foncé (85+) au plus clair (< 55) ; gris : non noté */
+.pe .b85 { background: var(--pe-int-4); color: #fff; } .pe .b70 { background: var(--pe-int-3); color: var(--color-fg); } .pe .b55 { background: var(--pe-int-2); color: var(--color-fg); }
+.pe .blow { background: var(--pe-int-1); color: var(--color-fg); } .pe .bnn { background: var(--cds-chart-muted); color: var(--color-fg); }
 .pe-frow .v span.worst { color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
 .pe-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0 0 var(--cds-gap-md); padding: 0; list-style: none; }
 .pe-legend li { display: flex; align-items: center; gap: 4px; }
@@ -103,6 +157,11 @@
 .pe-chips { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); }
 .pe-chips button { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); background: none; border: 1px solid var(--color-border-line); border-radius: 999px; padding: 0 var(--cds-pad-sm); cursor: pointer; }
 .pe-chips button[aria-pressed="true"] { color: var(--color-fg); border-color: var(--color-fg); }
+.pe-nchip { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+/* Paramètres : sommaire des sections */
+.pe-sommaire { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-md); margin: 0 0 var(--cds-gap-md); font-size: var(--cds-font-size-caption); }
+.pe-sommaire button { font: inherit; color: var(--color-fg); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-border-line); text-underline-offset: 3px; }
+.pe-sommaire button:hover { text-decoration-color: var(--color-fg-muted); }
 .pe-count { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
 .pe-env { width: 1.05em; height: 1.05em; vertical-align: -0.15em; }
 .pe-env.contacte { color: #8a94a6; }
@@ -130,7 +189,7 @@
 .pe-crit { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); }
 .pe-crit summary { cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) minmax(4rem, 12rem) 3.5rem; gap: var(--cds-gap-sm); align-items: center; padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); }
 .pe-crit summary .nom { font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-body); }
-.pe-crit summary .barre { height: .6rem; border-radius: 2px; background: #2e9e5b; }
+.pe-crit summary .barre { height: .6rem; border-radius: 2px; background: var(--pe-int); }
 .pe-crit summary .pts { text-align: right; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); }
 .pe-crit .corps { padding: 0 var(--cds-pad-sm) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); display: grid; gap: var(--cds-gap-xs); }
 .pe-crit .regle { color: var(--color-fg-muted); margin: 0; }
@@ -139,8 +198,8 @@
 .pe-crit td.note { width: 3rem; font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); white-space: nowrap; }
 .pe-crit h4 { margin: var(--cds-gap-xs) 0 0; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); }
 .pe-geohead { display: flex; justify-content: space-between; align-items: baseline; gap: var(--cds-gap-md); flex-wrap: wrap; }
-.pe-modifier { font-size: var(--cds-font-size-caption); color: #fff; background: #1f7a45; border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-md); text-decoration: none; font-weight: var(--cds-font-weight-medium); }
-.pe-modifier:hover { filter: brightness(1.1); }
+.pe-modifier { font-size: var(--cds-font-size-caption); color: var(--color-fg); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-md); text-decoration: none; font-weight: var(--cds-font-weight-medium); }
+.pe-modifier:hover { border-color: var(--color-fg-muted); }
 .pe-geomap { position: relative; min-height: 14rem; margin-bottom: var(--cds-gap-md); }
 .pe-geomap svg { display: block; }
 .pe-geomap path { stroke: var(--color-panel); stroke-width: .4; }
@@ -159,21 +218,10 @@
 .pe-groupes { display: grid; gap: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); }
 .pe-groupes h4 { margin: 0 0 2px; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); }
 .pe-groupes .lst { color: var(--color-fg-muted); }
-.pe-travail { position: relative; display: grid; gap: var(--cds-gap-md); min-height: 16rem; }
-.pe-travail svg { display: block; overflow: visible; }
-.pe-travail .ttl { fill: var(--color-fg); font-size: 12px; font-weight: 500; font-family: var(--font-anthropic-sans); }
-.pe-travail .tot { fill: var(--color-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; font-family: var(--font-anthropic-sans); }
-.pe-travail .val { fill: var(--color-fg); font-size: 11px; font-variant-numeric: tabular-nums; font-family: var(--font-anthropic-sans); }
-.pe-travail .wk { fill: var(--color-fg-muted); font-size: 11px; font-variant-numeric: tabular-nums; font-family: var(--font-anthropic-sans); }
-.pe-travail .base { stroke: var(--color-border-line); }
-.pe-travail .hit { fill: transparent; }
-.pe-travail .hit:hover { fill: var(--color-fg); fill-opacity: .05; }
-.pe-travail .val { pointer-events: none; }
 .pe-colsel { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; width: 100%; display: flex; justify-content: space-between; gap: var(--cds-gap-sm); text-align: left; }
 .pe-colsel:hover span:first-child { text-decoration: underline; }
 .pe-col.on h3 { box-shadow: inset 0 -2px 0 var(--color-fg); }
 .pe-col.off { opacity: .45; }
-.pe-travail .tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); border-radius: var(--cds-radius); box-shadow: var(--cds-shadow-popover); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); white-space: nowrap; }
 /* Cette semaine : une carte par entretien, compte à rebours, documents de préparation */
 .pe-semgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--cds-gap-md); }
 .pe-itw { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); padding: var(--cds-pad-md); display: grid; gap: var(--cds-gap-xs); align-content: start; font-size: var(--cds-font-size-caption); cursor: pointer; min-width: 0; }
@@ -200,83 +248,69 @@
 <div class="pe">
   <header class="pe-head" id="haut">
     <h1>Pipeline emploi</h1>
-    <p><b data-draw="v" data-source="resume" data-field="valeur" data-where="k=retard">—</b> relances en retard, <b data-draw="v" data-source="resume" data-field="valeur" data-where="k=semaine">—</b> échéances d'ici 7 jours. Prochaine : <span data-draw="t" data-source="resume" data-field="texte" data-where="k=prochaine">—</span></p>
   </header>
 
-  <section class="pe-kpis" id="kpis" aria-label="Indicateurs de la campagne">
-    <div class="pe-card pe-kpi warn"><div class="lbl">Relances en retard</div><div class="val" data-draw="v" data-source="resume" data-field="valeur" data-where="k=retard">—</div><div class="sub">échéance dépassée</div></div>
-    <div class="pe-card pe-kpi"><div class="lbl">Échéances sous 7 jours</div><div class="val" data-draw="v" data-source="resume" data-field="valeur" data-where="k=semaine">—</div><div class="sub">relances et entretiens</div></div>
-    <div class="pe-card pe-kpi"><div class="lbl">Entretiens en cours</div><div class="val" data-draw="v" data-source="resume" data-field="valeur" data-where="k=entretiens">—</div><div class="sub">étape Entretien</div></div>
-    <div class="pe-card pe-kpi"><div class="lbl">En attente de réponse</div><div class="val" data-draw="v" data-source="resume" data-field="valeur" data-where="k=attente">—</div><div class="sub">candidatés ou contactés</div></div>
-    <div class="pe-card pe-kpi"><div class="lbl">À finaliser ou décider</div><div class="val" data-draw="v" data-source="resume" data-field="valeur" data-where="k=decider">—</div><div class="sub">prospects, évaluées, CV prêts</div></div>
+  <section class="pe-cap" id="cap" aria-label="Prochaine échéance">
+    <div data-draw="cap" data-source="cap"></div>
   </section>
 
+  <dl class="pe-kpis" id="kpis" aria-label="Indicateurs de la campagne">
+    <div class="pe-kpi" title="Relances dont l'échéance est dépassée"><dt>relances en retard</dt><dd data-draw="v" data-source="resume" data-field="valeur" data-where="k=retard">—</dd></div>
+    <div class="pe-kpi" title="Relances et entretiens des 7 prochains jours"><dt>échéances sous 7 jours</dt><dd data-draw="v" data-source="resume" data-field="valeur" data-where="k=semaine">—</dd></div>
+    <div class="pe-kpi" title="Offres à l'étape Entretien"><dt>entretiens en cours</dt><dd data-draw="v" data-source="resume" data-field="valeur" data-where="k=entretiens">—</dd></div>
+    <div class="pe-kpi" title="Offres candidatées ou contactées"><dt>en attente de réponse</dt><dd data-draw="v" data-source="resume" data-field="valeur" data-where="k=attente">—</dd></div>
+    <div class="pe-kpi" title="Prospects, offres évaluées, CV prêts"><dt>à finaliser ou décider</dt><dd data-draw="v" data-source="resume" data-field="valeur" data-where="k=decider">—</dd></div>
+  </dl>
+
   <nav class="pe-tabs" role="tablist" aria-label="Pages du tableau de bord">
-    <button role="tab" id="tab-aujourdhui" data-tab="aujourdhui" aria-selected="true">Aujourd'hui</button>
-    <button role="tab" id="tab-semaine" data-tab="semaine" aria-selected="false">Cette semaine</button>
-    <button role="tab" id="tab-taches" data-tab="taches" aria-selected="false">Tâches</button>
-    <button role="tab" id="tab-pipeline" data-tab="pipeline" aria-selected="false">Pipeline actif</button>
-    <button role="tab" id="tab-performance" data-tab="performance" aria-selected="false">Performance</button>
-    <button role="tab" id="tab-offres" data-tab="offres" aria-selected="false">Toutes les offres</button>
-    <button role="tab" id="tab-parametres" data-tab="parametres" aria-selected="false">Paramètres</button>
+    <button role="tab" id="tab-agenda" data-tab="agenda" aria-controls="agenda" aria-selected="true" tabindex="0">Agenda</button>
+    <button role="tab" id="tab-pipeline" data-tab="pipeline" aria-controls="pipeline" aria-selected="false" tabindex="-1">Pipeline actif</button>
+    <button role="tab" id="tab-performance" data-tab="performance" aria-controls="performance" aria-selected="false" tabindex="-1">Performance</button>
+    <button role="tab" id="tab-offres" data-tab="offres" aria-controls="offres" aria-selected="false" tabindex="-1">Toutes les offres</button>
+    <button role="tab" id="tab-parametres" data-tab="parametres" aria-controls="parametres" aria-selected="false" tabindex="-1">Paramètres</button>
   </nav>
 
-  <section class="pe-page" id="aujourdhui" role="tabpanel" aria-labelledby="tab-aujourdhui">
-    <section class="pe-card" id="a-faire">
-      <h2>À faire aujourd'hui</h2>
-      <p class="note">Relances et entretiens en retard (en rouge, les plus anciens d'abord) puis ceux prévus ce jour ; la suite est dans Tâches. Cliquez une ligne pour ouvrir la fiche de l'offre.</p>
-      <div class="pe-tbl">
-        <table data-source="a_faire" data-row-key="id,type">
-          <thead><tr><th data-field="date">Quand</th><th data-field="type">Type</th><th data-field="id">#</th><th data-field="entreprise">Entreprise</th><th data-field="detail">Détail</th></tr></thead>
-          <tbody data-draw="afaire"></tbody>
+  <section class="pe-page" id="agenda" role="tabpanel" aria-labelledby="tab-agenda">
+    <section class="pe-card" id="sem-entretiens">
+      <h2>Entretiens à venir</h2>
+      <p class="note">Les 7 prochains jours en clair, jusqu'à 30 jours atténués ; rouge le jour même. « Copier » donne le chemin du dossier à coller dans l'Explorateur.</p>
+      <div class="pe-semgrid" data-draw="semitw" data-source="sem_entretiens"></div>
+      <p class="pe-vide pe-vide-semitw" hidden>Aucun entretien programmé dans les 30 prochains jours.</p>
+    </section>
+
+    <section class="pe-card" id="liste-taches">
+      <h2>Relances</h2>
+      <p class="note">En retard d'abord (rouge), puis aujourd'hui et sous 7 jours (orange), puis la suite. Les entretiens sont dans les cartes ci-dessus. Une ligne ouvre la fiche de l'offre.</p>
+      <div class="pe-tools">
+        <input class="pe-tq" type="search" placeholder="Rechercher…" aria-label="Rechercher une relance">
+        <div class="pe-chips pe-tchips" role="group" aria-label="Filtrer par échéance">
+          <button data-quand="" aria-pressed="true">Toutes</button>
+          <button data-quand="retard" aria-pressed="false">En retard</button>
+          <button data-quand="jour" aria-pressed="false">Aujourd'hui</button>
+          <button data-quand="semaine" aria-pressed="false">7 prochains jours</button>
+          <button data-quand="plus" aria-pressed="false">Plus tard</button>
+        </div>
+        <span class="pe-count"><span data-draw="tcount" data-source="taches">—</span> relances affichées</span>
+      </div>
+      <div class="pe-tbl pe-tbl-long">
+        <table data-source="taches" data-row-key="id,type">
+          <thead><tr><th data-field="date">Quand</th><th class="num" data-field="id">#</th><th data-field="entreprise">Entreprise</th><th data-field="poste">Poste</th><th class="pe-etroit" data-field="etape">Étape</th><th class="pe-etroit" data-field="detail">Détail</th><th data-field="action">Prochaine action</th></tr></thead>
+          <tbody data-draw="taches"></tbody>
         </table>
       </div>
-      <p class="pe-vide pe-vide-afaire" hidden>Rien en retard ni de prévu aujourd'hui.</p>
+      <p class="pe-vide pe-vide-taches" hidden>Aucune relance pour ce filtre.</p>
     </section>
 
     <section class="pe-card" id="entretiens-a-venir">
-      <h2>Entretiens</h2>
-      <p class="note">Offres à l'étape Entretien : entretiens programmés (aujourd'hui ou plus tard), puis prochains échanges évoqués (date tirée de la prochaine action quand elle y figure). Actions réparties d'après le texte de la prochaine action. Cliquez une ligne pour ouvrir la fiche.</p>
+      <h2>Entretiens à fixer</h2>
+      <p class="note">Offres à l'étape Entretien sans entretien dans les cartes ci-dessus : échanges évoqués (date tirée de la prochaine action), ou entretien programmé à plus de 30 jours. Les deux dernières colonnes répartissent la prochaine action entre vous et le recruteur.</p>
       <div class="pe-tbl">
         <table data-source="a_venir" data-row-key="id">
           <thead><tr><th data-field="quand">Quand</th><th data-field="statut">Statut</th><th data-field="entreprise">Entreprise</th><th data-field="poste">Poste</th><th data-field="avec">Avec</th><th data-field="moi">De mon côté</th><th data-field="recruteur">Côté recruteur</th></tr></thead>
           <tbody data-draw="avenir"></tbody>
         </table>
       </div>
-      <p class="pe-vide pe-vide-avenir" hidden>Aucun entretien en cours.</p>
-    </section>
-
-    <section class="pe-card" id="progression">
-      <h2>Passes du pipeline aujourd'hui</h2>
-      <p class="note">Paliers du jour, le dernier en haut.</p>
-      <div class="pe-tbl">
-        <table data-source="paliers" data-row-key="heure,palier">
-          <thead><tr><th data-field="heure">Heure</th><th data-field="etat">État</th><th data-field="palier">Palier</th><th data-field="detail">Détail</th></tr></thead>
-          <tbody data-draw="pal"></tbody>
-        </table>
-      </div>
-      <p class="pe-vide pe-vide-pal" hidden>Pas encore de passe aujourd'hui.</p>
-    </section>
-  </section>
-
-  <section class="pe-page" id="semaine" role="tabpanel" aria-labelledby="tab-semaine" hidden>
-    <section class="pe-card" id="sem-entretiens">
-      <h2>Entretiens à venir</h2>
-      <p class="note">Les 7 prochains jours en clair, la suite (jusqu'à 30 jours) atténuée. Compte à rebours mis à jour chaque minute ; rouge le jour même. Documents : ceux du dossier de l'offre (carte mentale, réponses, plan 90 jours) ; « Copier » donne le chemin à coller dans l'Explorateur. Cliquez une carte pour ouvrir la fiche.</p>
-      <div class="pe-semgrid" data-draw="semitw" data-source="sem_entretiens"></div>
-      <p class="pe-vide pe-vide-semitw" hidden>Aucun entretien programmé dans les 30 prochains jours.</p>
-    </section>
-
-    <section class="pe-card" id="sem-relances">
-      <h2>Relances de la semaine</h2>
-      <p class="note">En retard (rouge), aujourd'hui et d'ici 7 jours (orange), hors entretiens. Cliquez une ligne pour ouvrir la fiche.</p>
-      <div class="pe-tbl">
-        <table data-source="sem_relances" data-row-key="id,date">
-          <thead><tr><th data-field="date">Quand</th><th data-field="type">Type</th><th class="num" data-field="id">#</th><th data-field="entreprise">Entreprise</th><th data-field="etape">Étape</th><th data-field="detail">Détail</th></tr></thead>
-          <tbody data-draw="semrel"></tbody>
-        </table>
-      </div>
-      <p class="pe-vide pe-vide-semrel" hidden>Aucune relance en retard ni d'ici 7 jours.</p>
+      <p class="pe-vide pe-vide-avenir" hidden>Aucun entretien à fixer.</p>
     </section>
 
     <section class="pe-card" id="sem-passes">
@@ -290,77 +324,60 @@
       </div>
       <p class="pe-vide pe-vide-sempas" hidden>Aucun entretien ces 14 derniers jours.</p>
     </section>
-  </section>
 
-  <section class="pe-page" id="taches" role="tabpanel" aria-labelledby="tab-taches" hidden>
-    <section class="pe-card" id="liste-taches">
-      <h2>Tâches</h2>
-      <p class="note">Toutes les relances et tous les entretiens programmés, en retard d'abord, avec l'étape de l'offre et sa prochaine action. Rouge : en retard ; orange : aujourd'hui ou sous 7 jours. Cliquez une ligne pour ouvrir la fiche.</p>
-      <div class="pe-tools">
-        <input class="pe-tq" type="search" placeholder="Rechercher…" aria-label="Rechercher une tâche">
-        <div class="pe-chips pe-tchips" role="group" aria-label="Filtrer par échéance">
-          <button data-quand="" aria-pressed="true">Toutes</button>
-          <button data-quand="retard" aria-pressed="false">En retard</button>
-          <button data-quand="jour" aria-pressed="false">Aujourd'hui</button>
-          <button data-quand="semaine" aria-pressed="false">7 prochains jours</button>
-          <button data-quand="plus" aria-pressed="false">Plus tard</button>
-        </div>
-        <div class="pe-chips pe-tchips-type" role="group" aria-label="Filtrer par type">
-          <button data-ttype="" aria-pressed="true">Tous types</button>
-          <button data-ttype="Relance" aria-pressed="false">Relances</button>
-          <button data-ttype="Entretien" aria-pressed="false">Entretiens</button>
-        </div>
-        <span class="pe-count"><span data-draw="tcount" data-source="taches">—</span> tâches affichées</span>
-      </div>
-      <div class="pe-tbl pe-tbl-long">
-        <table data-source="taches" data-row-key="id,type">
-          <thead><tr><th data-field="date">Quand</th><th data-field="type">Type</th><th class="num" data-field="id">#</th><th data-field="entreprise">Entreprise</th><th data-field="poste">Poste</th><th data-field="etape">Étape</th><th data-field="detail">Détail</th><th data-field="action">Prochaine action</th></tr></thead>
-          <tbody data-draw="taches"></tbody>
+    <details class="pe-card pe-journal" id="progression">
+      <summary>Passes du pipeline aujourd'hui</summary>
+      <p class="note">Paliers du jour, le dernier en haut.</p>
+      <div class="pe-tbl">
+        <table data-source="paliers" data-row-key="heure,palier">
+          <thead><tr><th data-field="heure">Heure</th><th data-field="etat">État</th><th data-field="palier">Palier</th><th data-field="detail">Détail</th></tr></thead>
+          <tbody data-draw="pal"></tbody>
         </table>
       </div>
-      <p class="pe-vide pe-vide-taches" hidden>Aucune tâche pour ce filtre.</p>
-    </section>
+      <p class="pe-vide pe-vide-pal" hidden>Pas encore de passe aujourd'hui.</p>
+    </details>
   </section>
 
   <section class="pe-page" id="pipeline" role="tabpanel" aria-labelledby="tab-pipeline" hidden>
-    <p class="note">Offres actives par étape, dans l'ordre du funnel (Prospect → Offre) ; la dernière colonne, « À discuter », regroupe les offres à arbitrer, avec la raison entre parenthèses. Orange : relance sous 7 jours ; rouge : relance en retard. Non affichées : <span data-draw="v" data-source="resume" data-field="valeur" data-where="k=refus">—</span> refus et <span data-draw="v" data-source="resume" data-field="valeur" data-where="k=ecartee">—</span> offres écartées (voir Toutes les offres), sauf si une sélection (section du funnel, segment du travail par semaine) les contient. Cliquez le titre d'une colonne pour filtrer les deux graphiques sur ses offres.</p>
+    <p class="note">Les offres actives par étape, puis le funnel de toutes les offres. Un clic sur une section du funnel ou sur un titre de colonne filtre l'autre bloc.</p>
     <p class="pe-filtre" id="selection" hidden>Sélection : <b data-draw="fluxsel" data-source="flux">—</b> ; les autres blocs n'affichent que ces offres. <button type="button" class="pe-flux-reset">Tout afficher</button></p>
+    <section class="pe-card" id="kanban">
+      <h2>Offres par étape</h2>
+      <p class="note">Dans chaque colonne, les relances en retard en haut, puis le meilleur score ; relance en orange sous 7 jours, en rouge en retard.</p>
+      <div class="pe-board" data-draw="kanban" data-source="offres"></div>
+      <details class="pe-lire">
+        <summary>Comment lire</summary>
+        <p>« À discuter », la dernière colonne, regroupe les offres à arbitrer, avec la raison entre parenthèses. Ne sont pas affichées <span data-draw="v" data-source="resume" data-field="valeur" data-where="k=refus">—</span> refus et <span data-draw="v" data-source="resume" data-field="valeur" data-where="k=ecartee">—</span> offres écartées (voir Toutes les offres), sauf si la section du funnel choisie les contient. À l'étape Candidaté, l'enveloppe fermée signale un contact sans réponse, l'enveloppe ouverte une réponse reçue.</p>
+      </details>
+    </section>
     <section class="pe-card" id="sankey">
       <h2>Évolution du funnel</h2>
-      <p class="note">Toutes les offres depuis le début de la recherche, par jalon atteint : repérée, évaluée, contactée, candidature ou approche, entretien, offre (une offre contactée sans candidature reste en gris sous « Évaluées »). À chaque niveau : en vert ce qui passe à l'étape suivante, en bleu ce que vous avez écarté, en rouge les refus, en gris ce qui attend encore. Survolez un flux pour le nombre et la part ; cliquez une section pour n'afficher que ses offres dans le travail par semaine et les offres par étape.</p>
+      <p class="note">Toutes les offres depuis le début, par jalon atteint. Vert : passe à l'étape suivante ; bleu : écartée par vous ; rouge : refus ; gris : en attente.</p>
       <div class="pe-sankey" data-draw="sankey" data-source="flux offres"></div>
+      <details class="pe-lire">
+        <summary>Comment lire</summary>
+        <p>Les jalons sont, dans l'ordre : repérée, évaluée, contactée, candidature ou approche, entretien, offre. Une offre contactée sans candidature reste en gris sous « Évaluées ». Survolez un flux pour son nombre et sa part ; cliquez une section pour n'afficher que ses offres dans Offres par étape.</p>
+      </details>
     </section>
-    <section class="pe-card" id="travail-hebdo">
-      <h2>Travail par semaine</h2>
-      <p class="note">Semaines du lundi au dimanche (la première commence à la première activité enregistrée). Pour chaque semaine, à gauche, le travail dans l'ordre du funnel, de bas en haut : offres évaluées, candidatures et approches envoyées, entretiens passés, puis en clair les entretiens prévus de la semaine en cours ; à droite, les relances faites (une offre peut en compter deux la même semaine, J+5 puis J+10 : l'infobulle et la sélection donnent les relances et les offres). Chaque segment porte sa propre valeur (à côté de la colonne quand il est trop petit, alternativement à gauche et à droite). Cliquez un segment, ou le fond d'une semaine, pour filtrer le funnel et les offres par étape. Les évaluations ne sont datées que depuis le 19 octobre (mise en place du pipeline), à leur première date, et une réévaluation faite après la candidature ou le premier entretien n'est pas comptée ; les entretiens reportés ne sont pas comptés. Survolez une semaine pour le détail.</p>
-      <div class="pe-travail" data-draw="travail" data-source="travail pipeline"></div>
-    </section>
-    <div class="pe-pipe">
-      <section class="pe-card" id="kanban">
-        <h2>Offres par étape</h2>
-        <div class="pe-board" data-draw="kanban" data-source="offres"></div>
-      </section>
-      <aside class="pe-card pe-fiche" id="fiche" aria-live="polite">
-        <h2>Fiche de l'offre</h2>
-        <p class="pe-vide">Cliquez une offre pour afficher sa fiche.</p>
-        <div class="pe-fbody" hidden>
-          <h3 data-draw="fiche" data-k="titre" data-source="offres">—</h3>
+  </section>
+
+  <dialog class="pe-fiche" id="fiche" aria-labelledby="fiche-titre">
+        <div class="pe-fhead"><h2>Fiche de l'offre</h2><button type="button" class="pe-fermer">Fermer</button></div>
+        <div class="pe-fbody">
+          <h3 id="fiche-titre" data-draw="fiche" data-k="titre" data-source="offres">—</h3>
+          <p class="pe-fposte" data-draw="fiche" data-k="poste" data-source="offres" data-field="poste">—</p>
+          <div class="pe-fcle" data-draw="fiche" data-k="cle" data-source="offres"></div>
           <dl>
-            <dt>Poste</dt><dd data-draw="fiche" data-k="poste" data-source="offres" data-field="poste">—</dd>
-            <dt>Pays</dt><dd data-draw="fiche" data-k="pays" data-source="offres" data-field="pays">—</dd>
-            <dt>Étape</dt><dd data-draw="fiche" data-k="etape" data-source="offres" data-field="etape">—</dd>
-            <dt>À discuter</dt><dd data-draw="fiche" data-k="discuter" data-source="offres" data-field="discuter">—</dd>
-            <dt>Score</dt><dd data-draw="fiche" data-k="score" data-source="offres" data-field="score">—</dd>
-            <dt>Candidature</dt><dd data-draw="fiche" data-k="candidature" data-source="offres" data-field="candidature">—</dd>
-            <dt>Relance</dt><dd data-draw="fiche" data-k="relance" data-source="offres" data-field="relance">—</dd>
-            <dt>Sans action</dt><dd data-draw="fiche" data-k="jours_sans_action" data-source="offres" data-field="jours_sans_action">—</dd>
             <dt>Prochaine action</dt><dd data-draw="fiche" data-k="action" data-source="offres" data-field="action">—</dd>
+            <dt>Relance</dt><dd data-draw="fiche" data-k="relance" data-source="offres" data-field="relance">—</dd>
             <dt>Entretien</dt><dd data-draw="fiche" data-k="entretien" data-source="offres" data-field="entretien">—</dd>
             <dt>Avec</dt><dd data-draw="fiche" data-k="entretien_avec" data-source="offres" data-field="entretien_avec">—</dd>
+            <dt>À discuter</dt><dd data-draw="fiche" data-k="discuter" data-source="offres" data-field="discuter">—</dd>
+            <dt>Pays</dt><dd data-draw="fiche" data-k="pays" data-source="offres" data-field="pays">—</dd>
+            <dt>Candidature</dt><dd data-draw="fiche" data-k="candidature" data-source="offres" data-field="candidature">—</dd>
+            <dt>Sans action</dt><dd data-draw="fiche" data-k="jours_sans_action" data-source="offres" data-field="jours_sans_action">—</dd>
             <dt>Source</dt><dd data-draw="fiche" data-k="source" data-source="offres" data-field="source">—</dd>
             <dt>Langue</dt><dd data-draw="fiche" data-k="langue" data-source="offres" data-field="langue">—</dd>
-            <dt>Dossier</dt><dd data-draw="fiche" data-k="dossier" data-source="offres" data-field="dossier">—</dd>
-            <dt>Lien</dt><dd data-draw="fiche" data-k="lien" data-source="offres" data-field="lien">—</dd>
           </dl>
           <div class="pe-radar-box" id="radar-offre">
             <h4>Profil d'évaluation</h4>
@@ -369,14 +386,12 @@
             <p class="note pe-radar-none" hidden>Pas d'évaluation détaillée pour cette offre.</p>
           </div>
         </div>
-      </aside>
-    </div>
-  </section>
+  </dialog>
 
   <section class="pe-page" id="performance" role="tabpanel" aria-labelledby="tab-performance" hidden>
     <section class="pe-card" id="entonnoir">
       <h2>Entonnoir de toutes les offres</h2>
-      <p class="note">Depuis le début de la recherche. « Candidatures et approches » compte aussi les approches directes d'un cabinet ou d'une entreprise sans candidature (comme le funnel de Pipeline actif) ; « Entretiens » compte les offres arrivées en entretien, pas le nombre d'entretiens. Chaque barre est découpée par tranche de score, de la meilleure à gauche à « non noté » à droite ; survolez un segment pour son nombre et sa part. Sous chaque barre, une barre de même longueur donne le nombre d'offres de l'étape par langue de l'offre, aux couleurs de son drapeau. À droite, la part gardée par rapport à l'étape précédente, en rouge la plus forte perte, et entre parenthèses la part des offres évaluées.</p>
+      <p class="note">Depuis le début de la recherche, chaque étape découpée par tranche de score. À droite, la part gardée par rapport à l'étape précédente ; en rouge, la plus forte perte.</p>
       <ul class="pe-legend" aria-label="Tranches de score"><li><i class="b85"></i>85+</li><li><i class="b70"></i>70–84</li><li><i class="b55"></i>55–69</li><li><i class="blow"></i>&lt; 55</li><li><i class="bnn"></i>non noté</li></ul>
       <div class="pe-funnel" data-draw="funnel" data-source="entonnoir entonnoir_score stats"></div>
       <div class="pe-frow pe-taux" id="taux-entretien-score">
@@ -389,11 +404,15 @@
         <ul class="pe-tchips" data-draw="tauxlangue" data-source="stats"></ul>
       </div>
       <p class="note pe-tnote">Offres arrivées en entretien et offres ayant reçu une réponse, rapportées aux candidatures et approches de la langue (entre parenthèses : nombre / candidatures et approches).</p>
+      <details class="pe-lire">
+        <summary>Comment lire</summary>
+        <p>« Candidatures et approches » compte aussi les approches directes d'un cabinet ou d'une entreprise sans candidature, comme le funnel de Pipeline actif. « Entretiens » compte les offres arrivées en entretien, pas le nombre d'entretiens. Sous chaque barre, une barre de même longueur répartit les offres de l'étape par langue, aux couleurs de son drapeau. Entre parenthèses, à droite : la part des offres évaluées arrivées jusqu'à l'étape. Survolez un segment pour son nombre et sa part.</p>
+      </details>
     </section>
     <div class="pe-two">
       <section class="pe-card" id="par-pays">
         <h2>Par pays</h2>
-        <p class="note">Pays avec au moins 3 offres évaluées ou une candidature. Taux en % des candidatures et approches (colonne Candid.) ; barre : taux d'entretien, du vert clair au vert foncé pour le meilleur.</p>
+        <p class="note">Pays avec au moins 3 offres évaluées ou une candidature ; taux en % des candidatures et approches. Plus la barre est longue et foncée, meilleur est le taux d'entretien.</p>
         <div class="pe-tbl">
           <table data-source="stats" data-row-key="dimension,valeur">
             <thead><tr><th data-field="valeur">Pays</th><th class="num" data-field="evaluees">Évaluées</th><th class="num" data-field="candidatures">Candid.</th><th class="num" data-field="reponses">Réponses</th><th class="num" data-field="entretiens">Entretiens</th><th data-field="taux_entretien">Taux d'entretien</th></tr></thead>
@@ -421,14 +440,17 @@
       <div class="pe-tools">
         <input class="pe-q" type="search" placeholder="Rechercher…" aria-label="Rechercher une offre">
         <div class="pe-chips" role="group" aria-label="Filtrer par étape">
-          <button data-etape="" aria-pressed="true">Toutes</button>
-          <button data-etape="actives" aria-pressed="false">Actives</button>
-          <button data-etape="Contacté" aria-pressed="false">Contacté</button>
-          <button data-etape="Candidaté" aria-pressed="false">Candidaté</button>
-          <button data-etape="Entretien" aria-pressed="false">Entretien</button>
-          <button data-etape="CV prêt" aria-pressed="false">CV prêt</button>
-          <button data-etape="Refus" aria-pressed="false">Refus</button>
-          <button data-etape="Écartée" aria-pressed="false">Écartée</button>
+          <button data-etape="actives" aria-pressed="true">Actives <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Prospect" aria-pressed="false">Prospect <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Évalué" aria-pressed="false">Évalué <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="CV prêt" aria-pressed="false">CV prêt <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Contacté" aria-pressed="false">Contacté <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Candidaté" aria-pressed="false">Candidaté <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Entretien" aria-pressed="false">Entretien <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Offre" aria-pressed="false">Offre <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Refus" aria-pressed="false">Refus <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="Écartée" aria-pressed="false">Écartée <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
+          <button data-etape="" aria-pressed="false">Toutes <span class="pe-nchip" data-draw="nchip" data-source="offres"></span></button>
         </div>
         <span class="pe-count"><span data-draw="count" data-source="offres">—</span> offres affichées</span>
       </div>
@@ -453,13 +475,26 @@
 
   <section class="pe-page" id="parametres" role="tabpanel" aria-labelledby="tab-parametres" hidden>
     <p class="note">Ce qui définit la recherche et la notation des offres, repris tel quel de criteres.yaml (source unique, lue par la veille, la prospection et l'évaluation) et de cibles.yaml (sans les contacts). Pour changer un paramètre, modifiez ces fichiers ou demandez-le à Claude : la page suit au prochain export.</p>
+    <nav class="pe-sommaire" aria-label="Sections des paramètres">
+      <button type="button" data-vers="p-pays">Géographie</button>
+      <button type="button" data-vers="p-secteurs">Secteurs</button>
+      <button type="button" data-vers="p-postes">Intitulés de poste</button>
+      <button type="button" data-vers="p-salaire">Salaire</button>
+      <button type="button" data-vers="p-elim">Éliminatoires</button>
+      <button type="button" data-vers="p-decision">GO / NO-GO</button>
+      <button type="button" data-vers="p-grille">Grille d'évaluation</button>
+      <button type="button" data-vers="p-prospection">Prospection</button>
+      <button type="button" data-vers="p-prefiltre">Préfiltre</button>
+      <button type="button" data-vers="p-entreprises">Entreprises cibles</button>
+      <button type="button" data-vers="p-cabinets">Cabinets</button>
+    </nav>
 
     <section class="pe-card" id="p-pays">
       <div class="pe-geohead">
         <h2>Localisation géographique</h2>
         <a class="pe-modifier" href="#p-pays">Modifier</a>
       </div>
-      <p class="note">Pays visés, colorés selon leur priorité : vert foncé Prioritaire (1), vert Souhaitable (0,8), vert clair Acceptable (0,4) ; en gris, exclu (non coché, 0). « Modifier » ouvre l'éditeur par continent, pays et région ; « Sauvegarder » y reporte les choix dans criteres.yaml, puis la carte est actualisée sous une minute (rechargez la page).</p>
+      <p class="note">Pays visés par priorité, du plus foncé au plus clair : Prioritaire (1), Souhaitable (0,8), Acceptable (0,4) ; en gris, exclu. « Modifier » ouvre l'éditeur ; après « Sauvegarder », rechargez la page sous une minute.</p>
       <div class="pe-geomap" data-draw="pcarte" data-source="geo_pays parametres"></div>
       <h3 class="pe-sous">Pondération des visas</h3>
       <p class="note">Propre à chaque offre : la priorité de la zone est multipliée par le coefficient de sa situation de visa.</p>
@@ -565,8 +600,6 @@ dash.calc('resume', {
     const today = day(now); const in7 = day(new Date(now.getTime() + 7 * 864e5));
     const n = (stages) => offres.filter(o => stages.includes(o.etape)).length;
     const ech = [...echeances].sort((a, b) => a.date.localeCompare(b.date));
-    const next = ech.find(e => e.date.slice(0, 10) >= today);
-    const fmt = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}` + (s.length > 10 ? ` ${s.slice(11, 16)}` : '');
     return [
       { k: 'retard', valeur: ech.filter(e => e.date.slice(0, 10) < today && e.type !== 'Entretien').length, texte: '' },
       { k: 'semaine', valeur: ech.filter(e => e.date.slice(0, 10) >= today && e.date.slice(0, 10) <= in7).length, texte: '' },
@@ -575,33 +608,19 @@ dash.calc('resume', {
       { k: 'decider', valeur: n(['Prospect', 'Évalué', 'CV prêt']), texte: '' },
       { k: 'refus', valeur: n(['Refus']), texte: '' },
       { k: 'ecartee', valeur: n(['Écartée']), texte: '' },
-      { k: 'prochaine', valeur: null, texte: next ? `${fmt(next.date)}, ${next.type.toLowerCase()} ${next.entreprise}.` : 'aucune.' },
     ];
-  },
-});
-
-dash.calc('a_faire', {
-  inputs: ['echeances'],
-  title: "À faire aujourd'hui",
-  description: "Échéances (relances, entretiens) en retard ou datées d'aujourd'hui, les plus anciennes d'abord.",
-  fn: (echeances) => {
-    const day = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-    const today = day(new Date());
-    // un entretien passé n'est pas une tâche en retard (son débrief passe par le pipeline) : seules les relances le sont
-    return echeances.filter(e => e.date.slice(0, 10) === today || (e.date.slice(0, 10) < today && e.type !== 'Entretien')).sort((a, b) => a.date.localeCompare(b.date))
-      .map(e => ({ id: e.id, type: e.type, date: e.date, entreprise: e.entreprise, detail: e.detail }));
   },
 });
 
 dash.calc('taches', {
   inputs: ['echeances', 'offres'],
-  title: 'Tâches',
-  description: "Toutes les échéances, triées par date, avec le poste, l'étape et la prochaine action de l'offre.",
+  title: 'Relances',
+  description: "Les relances, triées par date, avec le poste, l'étape et la prochaine action de l'offre (les entretiens ont leurs cartes).",
   fn: (echeances, offres) => {
     const byId = new Map(offres.map(o => [String(o.id), o]));
     const day = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const today = day(new Date());
-    return [...echeances].filter(e => !(e.type === 'Entretien' && e.date.slice(0, 10) < today)).sort((a, b) => a.date.localeCompare(b.date)).map(e => {
+    return [...echeances].filter(e => e.type !== 'Entretien').sort((a, b) => a.date.localeCompare(b.date)).map(e => {
       const o = byId.get(String(e.id)) || {};
       return { id: e.id, type: e.type, date: e.date, entreprise: e.entreprise, poste: o.poste || '', etape: o.etape || '', detail: e.detail, action: o.action || '' };
     });
@@ -610,8 +629,8 @@ dash.calc('taches', {
 
 dash.calc('a_venir', {
   inputs: ['offres'],
-  title: 'Entretiens',
-  description: "Offres à l'étape Entretien : date programmée (aujourd'hui ou plus tard), sinon date ou période évoquée dans la prochaine action ; actions classées moi / recruteur par mots-clés.",
+  title: 'Entretiens à fixer',
+  description: "Offres à l'étape Entretien absentes des cartes (pas d'entretien programmé sous 30 jours) : date programmée (aujourd'hui ou plus tard), sinon date ou période évoquée dans la prochaine action ; actions classées moi / recruteur par mots-clés.",
   fn: (offres) => {
     const day = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     const now = new Date(); const today = day(now); const y = now.getFullYear(), m = now.getMonth() + 1;
@@ -644,7 +663,10 @@ dash.calc('a_venir', {
       }
       out.push({ id: o.id, quand, statut, tri, entreprise: o.entreprise, poste: o.poste, avec: o.entretien_avec || '', moi: moi.join(' ; '), recruteur: rec.join(' ; ') });
     }
-    return out.sort((a, b) => (a.statut === b.statut ? 0 : a.statut === 'Programmé' ? -1 : 1) || a.tri.localeCompare(b.tri));
+    // Les entretiens programmés sous 30 jours ont leur carte : ils ne sont pas répétés ici
+    const in30 = day(new Date(Date.now() + 30 * 864e5));
+    return out.filter(r => r.statut !== 'Programmé' || r.tri.slice(0, 10) > in30)
+      .sort((a, b) => (a.statut === b.statut ? 0 : a.statut === 'Programmé' ? -1 : 1) || a.tri.localeCompare(b.tri));
   },
 });
 
@@ -704,40 +726,7 @@ dash.calc('flux', {
   fn: (offres) => window.peFlux(offres),
 });
 
-// Comptes par semaine depuis la première activité enregistrée, avec la liste des offres de chaque série ; `ids` (Set) restreint aux offres choisies
-window.peTravail = (pipeline, ids) => {
-  const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  const lundi = (s) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); };
-  const today = iso(new Date());
-  const dates = pipeline.filter(r => r.table === 'activite').map(a => String(a.date || '').slice(0, 10)).filter(Boolean).sort();
-  const DEBUT = dates[0] || today; // début de la recherche : première activité
-  const K = ['evaluations', 'candidatures', 'relances', 'entretiens', 'entretiens_prevus'];
-  const weeks = [];
-  for (let w = lundi(DEBUT); w <= lundi(today); ) { weeks.push(w); const d = new Date(w + 'T12:00:00'); d.setDate(d.getDate() + 7); w = iso(d); }
-  const rows = new Map(weeks.map(w => [w, Object.assign({ semaine: w, du: w < DEBUT ? DEBUT : w }, ...K.map(k => ({ [k]: 0, ['ids_' + k]: [] })))]));
-  const add = (r, k, id) => { r[k]++; if (!r['ids_' + k].includes(id)) r['ids_' + k].push(id); };
-  for (const a of pipeline.filter(r => r.table === 'activite')) {
-    const d = String(a.date || '').slice(0, 10), id = String(a.id);
-    if (d < DEBUT || (ids && !ids.has(id))) continue;
-    const r = rows.get(lundi(d)); if (!r) continue;
-    if (a.type === 'evaluation' && d <= today) add(r, 'evaluations', id);
-    else if (a.type === 'candidature' && d <= today) add(r, 'candidatures', id);
-    else if (a.type === 'relance' && d <= today) add(r, 'relances', id);
-    else if (a.type === 'entretien') {
-      if (a.statut === 'fait' || (!a.statut && d < today)) add(r, 'entretiens', id);
-      else if (!a.statut) add(r, 'entretiens_prevus', id);
-    }
-  }
-  return [...rows.values()].map(r => { for (const k of K) r['ids_' + k] = r['ids_' + k].join(','); return r; });
-};
-dash.calc('travail', {
-  inputs: ['pipeline'],
-  title: 'Travail par semaine',
-  description: "Évaluations, candidatures, relances faites et entretiens (passés, et prévus dans la semaine en cours) par semaine depuis le début de la recherche, avec les offres concernées.",
-  fn: (pipeline) => window.peTravail(pipeline, null),
-});
-
-window.pe = { sel: null, q: '', etape: '', sort: { k: 'score', dir: -1 }, tq: '', quand: '', ttype: '' };
+window.pe = { sel: null, q: '', etape: 'actives', sort: { k: 'score', dir: -1 }, tq: '', quand: '', ttype: '' };
 const ACTIVE = ['Prospect', 'Évalué', 'CV prêt', 'Contacté', 'Candidaté', 'Entretien', 'Offre'];  // Contacté avant Candidaté
 const STAGE_ORDER = [...ACTIVE, 'Refus', 'Écartée'];
 const dayIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -753,50 +742,60 @@ function showTab(name) {
   const pages = document.querySelectorAll('.pe-page');
   if (![...pages].some(p => p.id === name)) return;
   pages.forEach(p => { p.hidden = p.id !== name; });
-  document.querySelectorAll('.pe-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  document.querySelectorAll('.pe-tabs [data-tab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.tab === name)); b.tabIndex = b.dataset.tab === name ? 0 : -1; });
   dash.setLink(name);
 }
 document.querySelectorAll('.pe-tabs [data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+// Fiche : panneau latéral ouvert sur place, sans changer d'onglet ; Échap, « Fermer » ou un clic à côté la referment
 function openFiche(id) {
   window.pe.sel = id;
-  document.querySelectorAll('#fiche .pe-vide').forEach(x => { x.hidden = true; });
-  document.querySelectorAll('#fiche .pe-fbody').forEach(x => { x.hidden = false; });
-  showTab('pipeline');
+  document.querySelectorAll('dialog.pe-fiche').forEach(d => { if (!d.open && d.showModal) d.showModal(); });
   dash.draw('fiche'); dash.draw('kanban'); dash.draw('radar');
 }
-if (location.hash) showTab(location.hash.slice(1));
+document.querySelectorAll('dialog.pe-fiche').forEach(d => {
+  d.querySelectorAll('.pe-fermer').forEach(b => b.addEventListener('click', () => d.close()));
+  // clic sur le voile, hors du panneau (pas dans sa marge intérieure)
+  d.addEventListener('click', (ev) => {
+    if (ev.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) d.close();
+  });
+});
+// Ligne ou carte cliquable aussi au clavier (Tab puis Entrée ou Espace) ; un bouton à l'intérieur garde sa propre action
+const cliquable = (node, id) => {
+  node.tabIndex = 0;
+  node.addEventListener('click', () => openFiche(id));
+  node.addEventListener('keydown', (ev) => { if (ev.target === node && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); openFiche(id); } });
+};
+// Onglets au clavier : flèches gauche/droite, Début, Fin ; seul l'onglet actif est dans l'ordre de tabulation
+document.querySelectorAll('.pe-tabs').forEach(nav => nav.addEventListener('keydown', (ev) => {
+  const tabs = [...nav.querySelectorAll('[data-tab]')]; const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const j = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[ev.key];
+  if (j == null) return;
+  ev.preventDefault(); tabs[j].focus(); showTab(tabs[j].dataset.tab);
+}));
+// Sommaire des Paramètres : fait défiler jusqu'à la section
+document.querySelectorAll('.pe-sommaire [data-vers]').forEach(b => b.addEventListener('click', () => {
+  const cible = document.getElementById(b.dataset.vers);
+  if (cible) cible.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}));
+// Anciens liens (#aujourdhui, #semaine, #taches) : ouvrent l'Agenda
+const ALIAS = { aujourdhui: 'agenda', semaine: 'agenda', taches: 'agenda' };
+showTab(ALIAS[location.hash.slice(1)] || location.hash.slice(1) || 'agenda');
 
 // Chiffres simples
 dash.draw('v', (n) => {
   const r = dash.data('resume');
   const row = r.status === 'ok' ? r.data.find(x => n.dataset.where === `k=${x.k}`) : null;
   n.textContent = row ? String(row.valeur) : '—';
-});
-dash.draw('t', (n) => {
-  const r = dash.data('resume');
-  const row = r.status === 'ok' ? r.data.find(x => x.k === 'prochaine') : null;
-  n.textContent = row ? row.texte : '—';
+  // Relances en retard : en rouge dès qu'il y en a une
+  n.classList.toggle('pe-alerte', n.dataset.where === 'k=retard' && !!row && Number(row.valeur) > 0);
 });
 
 // Message « rien aujourd'hui » sous une table vide (sets hidden only)
 const vide = (cls, empty) => document.querySelectorAll('.' + cls).forEach(p => { p.hidden = !empty; });
 const hm = (s) => s && s.length > 10 ? s.slice(11, 16) : 'dans la journée';
-
-// À faire aujourd'hui
-dash.draw('afaire', (tb) => {
-  if (!isOk('a_faire')) { tb.replaceChildren(); vide('pe-vide-afaire', false); return; }
-  const rows = dash.data('a_faire').data;
-  const today = TODAY();
-  vide('pe-vide-afaire', rows.length === 0);
-  tb.replaceChildren(...rows.map(e => {
-    const late = e.date.slice(0, 10) < today;
-    const tr = el('tr', 'click ' + (late ? 'past' : 'today'));
-    tr.dataset.key = `${encodeURIComponent(e.id)},${encodeURIComponent(e.type)}`;
-    tr.append(el('td', 'when', late ? `${fd(e.date)} (retard)` : `Aujourd'hui, ${hm(e.date)}`), el('td', '', e.type), el('td', 'num', e.id), el('td', '', e.entreprise), el('td', '', e.detail));
-    tr.addEventListener('click', () => openFiche(e.id));
-    return tr;
-  }));
-});
 
 // Entretiens
 dash.draw('avenir', (tb) => {
@@ -807,14 +806,15 @@ dash.draw('avenir', (tb) => {
     const tr = el('tr', 'click' + (r.tri <= in7 ? ' soon' : '')); tr.dataset.key = r.id;
     const st = el('td'); st.append(el('span', 'pe-tag' + (r.statut === 'Programmé' ? ' go' : ''), r.statut));
     tr.append(el('td', 'when', r.quand), st, el('td', '', r.entreprise), el('td', '', r.poste), el('td', '', r.avec), el('td', '', r.moi), el('td', '', r.recruteur));
-    tr.addEventListener('click', () => openFiche(r.id));
+    cliquable(tr, r.id);
     return tr;
   }));
 });
 
 // Cette semaine : entretiens (lignes « entretien » de l'export, avec dossier et documents), relances, entretiens passés
-const maintenant = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
-const aVenir = (r) => !['fait', 'reporté', 'annulé'].includes(r.statut) && (r.at.length > 10 ? r.at >= maintenant() : r.at.slice(0, 10) >= TODAY());
+const maintenant = (marge = 0) => { const d = new Date(Date.now() - marge * 6e4); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
+// marge en minutes : un entretien commencé depuis moins d'une heure est encore « en cours »
+const aVenir = (r, marge = 60) => !['fait', 'reporté', 'annulé'].includes(r.statut) && (r.at.length > 10 ? r.at >= maintenant(marge) : r.at.slice(0, 10) >= TODAY());
 dash.calc('sem_entretiens', {
   inputs: ['pipeline'], title: 'Entretiens à venir',
   description: "Entretiens programmés d'ici 30 jours (ni faits, ni reportés, ni annulés), avec le dossier de l'offre et ses documents de préparation.",
@@ -825,31 +825,23 @@ dash.calc('sem_passes', {
   description: 'Entretiens passés ou tenus, le plus récent en haut, avec leur statut, leur bilan et le drapeau « à débriefer ».',
   fn: (pipeline) => pipeline.filter(r => r.table === 'entretien' && !aVenir(r)).sort((a, b) => b.at.localeCompare(a.at)),
 });
-dash.calc('sem_relances', {
-  inputs: ['echeances', 'offres'], title: 'Relances de la semaine',
-  description: "Relances en retard, du jour et des 7 prochains jours (les entretiens sont à part), avec l'étape de l'offre.",
-  fn: (echeances, offres) => {
-    const byId = new Map(offres.map(o => [String(o.id), o])); const in7 = IN7();
-    return echeances.filter(e => e.type !== 'Entretien' && e.date.slice(0, 10) <= in7).sort((a, b) => a.date.localeCompare(b.date))
-      .map(e => ({ id: e.id, type: e.type, date: e.date, entreprise: e.entreprise, etape: (byId.get(String(e.id)) || {}).etape || '', detail: e.detail }));
-  },
-});
 const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 const rebours = (at) => {
   const t = new Date(at.length > 10 ? at.replace(' ', 'T') + ':00' : at + 'T09:00:00');
   const ms = t.getTime() - Date.now();
-  if (ms <= 0) return 'maintenant';
+  if (ms <= 0) return 'en cours';
   const j = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
   return j ? `dans ${j} j ${h} h` : h ? `dans ${h} h ${String(m).padStart(2, '0')}` : `dans ${m} min`;
 };
 const CANDIDATURES = '';  // chemin relatif à la racine du dépôt
 function copier(btn, texte) {
-  const fait = () => { btn.textContent = 'Copié'; setTimeout(() => { btn.textContent = 'Copier'; }, 1400); };
+  const t0 = btn.textContent;  // le libellé revient après « Copié »
+  const fait = () => { btn.textContent = 'Copié'; setTimeout(() => { btn.textContent = t0; }, 1400); };
   try { navigator.clipboard.writeText(texte).then(fait, () => { btn.textContent = 'Ctrl+C'; }); } catch (e) { btn.textContent = 'Ctrl+C'; }
 }
 dash.draw('semitw', (box) => {
   if (!isOk('sem_entretiens')) { box.replaceChildren(); vide('pe-vide-semitw', false); return; }
-  const rows = dash.data('sem_entretiens').data; const today = TODAY(), in7 = IN7();
+  const rows = dash.data('sem_entretiens').data.filter(r => aVenir(r)); const today = TODAY(), in7 = IN7();  // refiltré à chaque minute
   vide('pe-vide-semitw', rows.length === 0);
   box.replaceChildren(...rows.map(r => {
     const d = new Date(r.at.slice(0, 10) + 'T12:00:00');
@@ -868,24 +860,45 @@ dash.draw('semitw', (box) => {
       b.addEventListener('click', (ev) => { ev.stopPropagation(); copier(b, chemin); });
       p.append(el('code', '', r.dossier.replace('Recherche/', '')), b); c.append(p);
     }
-    c.addEventListener('click', () => openFiche(r.id));
+    cliquable(c, r.id);
     return c;
   }));
 });
-setInterval(() => { if (!document.getElementById('semaine').hidden) dash.draw('semitw'); }, 60000);
-dash.draw('semrel', (tb) => {
-  if (!isOk('sem_relances')) { tb.replaceChildren(); vide('pe-vide-semrel', false); return; }
-  const rows = dash.data('sem_relances').data; const today = TODAY();
-  vide('pe-vide-semrel', rows.length === 0);
-  tb.replaceChildren(...rows.map(e => {
-    const d = e.date.slice(0, 10); const late = d < today;
-    const tr = el('tr', 'click ' + (late ? 'past' : d === today ? 'today' : 'soon')); tr.dataset.key = `${encodeURIComponent(e.id)},${encodeURIComponent(e.date)}`;
-    tr.append(el('td', 'when', late ? `${fd(e.date)} (retard)` : d === today ? "Aujourd'hui" : `${JOURS[new Date(d + 'T12:00:00').getDay()]} ${fd(e.date)}`),
-      el('td', '', e.type), el('td', 'num', e.id), el('td', '', e.entreprise), el('td', '', e.etape), el('td', '', e.detail));
-    tr.addEventListener('click', () => openFiche(e.id));
-    return tr;
-  }));
+// Haut de page : l'échéance qui compte. D'abord l'entretien des 7 prochains jours le plus proche,
+// sinon la relance la plus en retard, sinon la prochaine échéance, quelle qu'elle soit.
+dash.calc('cap', {
+  inputs: ['sem_entretiens', 'echeances', 'offres'], title: 'Prochaine échéance',
+  description: "Les entretiens des 7 prochains jours, puis la relance la plus en retard (avec le nombre de relances en retard) ou, à défaut, la prochaine échéance. Le haut de page montre le premier entretien pas encore passé, sinon la ligne suivante.",
+  fn: (ent, ech, offres) => {
+    const today = TODAY(), in7 = IN7();
+    const poste = (id) => (offres.find(o => String(o.id) === String(id)) || {}).poste || '';
+    // Tous les entretiens de la semaine : le dessin écarte, chaque minute, ceux qui sont passés
+    const out = ent.filter(r => r.at.slice(0, 10) <= in7).map(e => ({ genre: 'Entretien', id: String(e.id), entreprise: e.entreprise, poste: e.poste || poste(e.id), at: e.at, detail: e.avec ? `avec ${e.avec}` : '', urgence: 'semaine', retard: 0 }));
+    const tri = (a, b) => a.date.localeCompare(b.date);
+    const late = ech.filter(r => r.type !== 'Entretien' && r.date.slice(0, 10) < today).sort(tri);
+    const n = ech.filter(r => r.date.slice(0, 10) >= today && !(r.type === 'Entretien' && r.date.slice(0, 10) <= in7)).sort(tri)[0];  // entretiens de la semaine : déjà en tête
+    if (late.length) { const r = late[0]; out.push({ genre: 'Relance en retard', id: String(r.id), entreprise: r.entreprise, poste: poste(r.id), at: r.date, detail: r.detail || '', urgence: 'retard', retard: late.length }); }
+    else if (n) out.push({ genre: n.type, id: String(n.id), entreprise: n.entreprise, poste: poste(n.id), at: n.date, detail: n.detail || '', urgence: n.date.slice(0, 10) <= in7 ? 'semaine' : 'plus', retard: 0 });
+    return out;
+  },
 });
+dash.draw('cap', (box) => {
+  const sec = box.closest('.pe-cap');
+  const r0 = isOk('cap') ? dash.data('cap').data.find(x => x.genre !== 'Entretien' || aVenir(x)) : null;
+  const r = r0 && r0.genre === 'Entretien' ? { ...r0, urgence: r0.at.slice(0, 10) === TODAY() ? 'jour' : 'semaine' } : r0;
+  if (sec) sec.className = 'pe-cap' + (r ? ' ' + r.urgence : '');
+  if (!r) { box.replaceChildren(el('p', 'pe-cap-genre', 'Prochaine échéance'), el('p', 'pe-cap-qui', isOk('cap') ? 'Rien de prévu' : '—')); return; }
+  const d = new Date(r.at.slice(0, 10) + 'T12:00:00'), jour = `${JOURS[d.getDay()]} ${fd(r.at)}`;
+  const quand = r.genre === 'Entretien' ? `${jour}, ${rebours(r.at)}`
+    : r.urgence === 'retard' ? `depuis le ${fd(r.at.slice(0, 10))}` + (r.retard > 1 ? `, et ${r.retard - 1} autre${r.retard > 2 ? 's' : ''}` : '')
+    : jour;
+  const g = el('p', 'pe-cap-genre'); g.append(el('span', '', r.genre), el('span', 'pe-cap-cd', quand));
+  const quoi = [r.poste, r.detail].filter(Boolean).join(' ; ');
+  const b = el('button', 'pe-cap-ouvrir', 'Ouvrir la fiche'); b.type = 'button';
+  b.addEventListener('click', () => openFiche(r.id));
+  box.replaceChildren(g, el('p', 'pe-cap-qui', `#${r.id} ${r.entreprise}`), ...(quoi ? [el('p', 'pe-cap-quoi', quoi)] : []), b);
+});
+setInterval(() => { dash.draw('cap'); const a = document.getElementById('agenda'); if (a && !a.hidden) dash.draw('semitw'); }, 60000);
 dash.draw('sempas', (tb) => {
   if (!isOk('sem_passes')) { tb.replaceChildren(); vide('pe-vide-sempas', false); return; }
   const rows = dash.data('sem_passes').data;
@@ -894,7 +907,7 @@ dash.draw('sempas', (tb) => {
     const tr = el('tr', 'click'); tr.dataset.key = `${r.id},${r.at}`;
     const st = el('td'); st.append(el('span', 'pe-tag' + (r.a_debriefer ? ' warn' : r.statut === 'fait' ? ' go' : ''), r.a_debriefer ? 'À débriefer' : (r.statut || '—')));
     tr.append(el('td', 'when', fd(r.at)), st, el('td', 'num', r.id), el('td', '', r.entreprise), el('td', '', r.avec), el('td', '', r.bilan));
-    tr.addEventListener('click', () => openFiche(r.id));
+    cliquable(tr, r.id);
     return tr;
   }));
 });
@@ -904,7 +917,6 @@ const quandDe = (d, today, in7) => d < today ? 'retard' : d === today ? 'jour' :
 function tachesFiltrees() {
   const p = window.pe; const q = p.tq.trim().toLowerCase(); const today = TODAY(), in7 = IN7();
   return dash.data('taches').data.filter(t => (!p.quand || quandDe(t.date.slice(0, 10), today, in7) === p.quand)
-    && (!p.ttype || t.type === p.ttype)
     && (!q || [t.id, t.entreprise, t.poste, t.detail, t.action].join(' ').toLowerCase().includes(q)));
 }
 dash.draw('taches', (tb) => {
@@ -917,14 +929,14 @@ dash.draw('taches', (tb) => {
     const tr = el('tr', 'click ' + ({ retard: 'past', jour: 'today', semaine: 'soon' }[w] || ''));
     tr.dataset.key = `${encodeURIComponent(t.id)},${encodeURIComponent(t.type)}`;
     tr.append(el('td', 'when', w === 'retard' ? `${fd(t.date)} (retard)` : w === 'jour' ? `Aujourd'hui${t.date.length > 10 ? ' ' + t.date.slice(11, 16) : ''}` : fd(t.date)),
-      el('td', '', t.type), el('td', 'num', t.id), el('td', '', t.entreprise), el('td', '', t.poste), el('td', '', t.etape), el('td', '', t.detail), el('td', '', t.action));
-    tr.addEventListener('click', () => openFiche(t.id));
+      el('td', 'num', t.id), el('td', '', t.entreprise), el('td', '', t.poste), el('td', 'pe-etroit', t.etape), el('td', 'pe-etroit', t.detail), el('td', '', t.action));
+    cliquable(tr, t.id);
     return tr;
   }));
 });
 dash.draw('tcount', (n) => { n.textContent = isOk('taches') ? String(tachesFiltrees().length) : '—'; });
 document.querySelectorAll('.pe-tq').forEach(inp => inp.addEventListener('input', () => { window.pe.tq = inp.value; dash.draw('taches'); dash.draw('tcount'); }));
-[['.pe-tchips [data-quand]', 'quand'], ['.pe-tchips-type [data-ttype]', 'ttype']].forEach(([sel, key]) => {
+[['.pe-tchips [data-quand]', 'quand']].forEach(([sel, key]) => {
   document.querySelectorAll(sel).forEach(b => b.addEventListener('click', () => {
     window.pe[key] = b.dataset[key];
     document.querySelectorAll(sel).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -946,113 +958,15 @@ dash.draw('pal', (tb) => {
   }));
 });
 
-// Sélection commune : une section du Sankey, un segment ou une semaine du travail hebdomadaire, ou une étape du kanban.
-// Le bloc d'où vient la sélection la surligne ; les deux autres n'affichent que ses offres.
+// Sélection commune : une section du Sankey ou une étape du kanban.
+// Le bloc d'où vient la sélection la surligne ; l'autre n'affiche que ses offres.
 window.peSelect = (f) => {
   window.pe.filtre = f;
   document.querySelectorAll('.pe-filtre').forEach(p => { p.hidden = !f; });
-  ['sankey', 'travail', 'kanban', 'fluxsel'].forEach(n => dash.draw(n));
+  ['sankey', 'kanban', 'fluxsel'].forEach(n => dash.draw(n));
 };
 document.querySelectorAll('.pe-flux-reset').forEach(b => b.addEventListener('click', () => window.peSelect(null)));
 dash.draw('fluxsel', (n) => { const f = window.pe.filtre; n.textContent = f ? `${f.label} (${f.ids.size} offre${f.ids.size > 1 ? 's' : ''})` : '—'; });
-
-// Travail par semaine : par semaine, une colonne empilée dans l'ordre du funnel (évaluées en bas, puis candidatures, puis entretiens)
-// et, à sa droite, une colonne pour les relances ; une seule échelle pour toutes les colonnes.
-// Un clic sur un segment (ou sur le fond d'une semaine) filtre les autres blocs ; une sélection venue d'ailleurs restreint les comptes.
-dash.draw('travail', (box) => {
-  if (!isOk('travail')) return;
-  const F = window.pe.filtre, ext = F && F.from !== 'travail', own = F && F.from === 'travail' ? F.key : null;
-  const rows = ext ? (isOk('pipeline') ? window.peTravail(dash.data('pipeline').data, F.ids) : []) : (dash.data('travail').data || []);
-  box.replaceChildren();
-  if (!rows.length) return;
-  const funnel = [
-    { k: 'evaluations', label: 'Offres évaluées', c: dash.colors[0] },
-    { k: 'candidatures', label: 'Candidatures et approches', c: dash.colors[1] || dash.colors[0] },
-    { k: 'entretiens', label: 'Entretiens passés', c: dash.colors[2] || dash.colors[0] },
-    { k: 'entretiens_prevus', label: 'Entretiens prévus', c: dash.colors[2] || dash.colors[0], light: true },
-  ];
-  const rel = { k: 'relances', label: 'Relances faites', c: dash.colors[3] || dash.colors[0] };
-  const num = (r, k) => Number(r[k]) || 0;
-  const idsOf = (r, k) => String(r['ids_' + k] || '').split(',').filter(Boolean);
-  const fdm = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
-  // « 8 relances pour 6 offres » quand une offre compte plusieurs actions dans la semaine
-  const UNIT = { evaluations: ['évaluation', 'évaluations'], candidatures: ['candidature', 'candidatures'], relances: ['relance', 'relances'], entretiens: ['entretien', 'entretiens'], entretiens_prevus: ['entretien prévu', 'entretiens prévus'] };
-  // court = sans les offres, que le bandeau de sélection ajoute lui-même
-  const count = (r, s, court) => { const v = num(r, s.k), o = idsOf(r, s.k).length, u = UNIT[s.k] || ['', '']; return `${v} ${u[v > 1 ? 1 : 0]}` + (!court && o !== v ? ` pour ${o} offre${o > 1 ? 's' : ''}` : ''); };
-  const W = Math.max(300, box.clientWidth || 700);
-  const legend = [...funnel.slice().reverse(), rel];
-  const legCols = Math.max(1, Math.floor(W / 190)), legH = Math.ceil(legend.length / legCols) * 18 + 8;
-  const left = 30, plotH = Math.max(200, Math.min(320, Math.round(W * 0.4))), top = legH + 14, bottom = 22;
-  const H = top + plotH + bottom, plotW = W - left, n = rows.length, bw = plotW / n;
-  const max = Math.max(1, d3.max(rows, r => Math.max(d3.sum(funnel, s => num(r, s.k)), num(r, rel.k))));
-  const y = d3.scaleLinear().domain([0, max]).nice().range([top + plotH, top]);
-  const tip = d3.select(box).append('div').attr('class', 'tip').style('display', 'none');
-  const show = (ev, text) => {
-    tip.style('display', null).text(text);
-    const r = box.getBoundingClientRect(), tw = tip.node().offsetWidth;
-    tip.style('left', `${Math.max(0, Math.min(r.width - tw, ev.clientX - r.left - tw / 2))}px`).style('top', `${Math.max(0, ev.clientY - r.top - 44)}px`);
-  };
-  const pick = (key, label, ids) => window.peSelect(own === key || !ids.length ? null : { from: 'travail', key, label, ids: new Set(ids) });
-  // Opacité : segment ou semaine choisis en plein, le reste estompé
-  const dim = (week, k) => !own ? 1 : (own === week + '|' + k || own === week + '|*') ? 1 : .25;
-  const svg = d3.select(box).insert('svg', '.tip').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img')
-    .attr('aria-label', 'Travail par semaine : évaluations, candidatures et entretiens empilés, relances à côté');
-  legend.forEach((s, i) => {
-    const g = svg.append('g').attr('transform', `translate(${(i % legCols) * (W / legCols)},${Math.floor(i / legCols) * 18 + 4})`);
-    g.append('rect').attr('width', 10).attr('height', 10).attr('rx', 2).attr('fill', s.c).attr('fill-opacity', s.light ? .35 : 1);
-    g.append('text').attr('class', 'wk').attr('x', 15).attr('y', 9).text(s.label);
-  });
-  for (const t of y.ticks(4)) {
-    svg.append('line').attr('class', 'base').attr('x1', left).attr('x2', W).attr('y1', y(t)).attr('y2', y(t)).attr('stroke-opacity', t ? .5 : 1);
-    svg.append('text').attr('class', 'wk').attr('x', left - 6).attr('y', y(t)).attr('dy', '0.35em').attr('text-anchor', 'end').text(t);
-  }
-  const gapIn = bw * 0.06, colW = Math.min(28, (bw * 0.78 - gapIn) / 2);
-  rows.forEach((r, i) => {
-    const cx = left + i * bw + bw / 2, x1 = cx - gapIn / 2 - colW, x2 = cx + gapIn / 2;
-    const wk = r.semaine, wlabel = `semaine du ${fdm(r.du)}`;
-    const detail = `Semaine du ${fdm(r.du)} · ` + funnel.filter(s => num(r, s.k)).map(s => `${s.label.toLowerCase()} ${num(r, s.k)}`).concat(num(r, rel.k) ? [`relances ${num(r, rel.k)}`] : []).join(', ');
-    const allIds = [...new Set([...funnel, rel].flatMap(s => idsOf(r, s.k)))];
-    // Fond de la semaine (derrière les colonnes) : clic = tout le travail de la semaine
-    svg.append('rect').attr('class', 'hit').attr('x', left + i * bw).attr('width', bw).attr('y', top).attr('height', plotH).style('cursor', allIds.length ? 'pointer' : null)
-      .attr('stroke', own === wk + '|*' ? 'var(--color-fg)' : null)
-      .on('click', () => pick(wk + '|*', `Travail de la ${wlabel}`, allIds))
-      .on('mousemove', (ev) => show(ev, detail + (allIds.length ? ' — cliquez pour filtrer' : '')))
-      .on('mouseleave', () => tip.style('display', 'none'));
-    const seg = (s, x, y1, h) => svg.append('rect').attr('x', x).attr('width', colW).attr('y', y1).attr('height', Math.max(1, h - 1)).attr('rx', 2)
-      .attr('fill', s.c).attr('fill-opacity', (s.light ? .35 : 1) * dim(wk, s.k)).style('cursor', 'pointer')
-      .attr('stroke', own === wk + '|' + s.k ? 'var(--color-fg)' : null).attr('stroke-width', 1.5)
-      .on('click', (ev) => { ev.stopPropagation(); pick(wk + '|' + s.k, `${s.label}, ${wlabel} : ${count(r, s, true)}`, idsOf(r, s.k)); })
-      .on('mousemove', (ev) => show(ev, `${s.label}, ${wlabel} : ${count(r, s)} — cliquez pour filtrer`))
-      .on('mouseleave', () => tip.style('display', 'none'));
-    let acc = 0; const small = [];
-    for (const s of funnel) {
-      const v = num(r, s.k); if (!v) continue;
-      const y1 = y(acc + v), h = y(acc) - y(acc + v);
-      seg(s, x1, y1, h);
-      // Valeur de chaque série : dans son segment s'il y a la place, sinon à côté de la colonne
-      if (h >= 14 && colW >= 14) svg.append('text').attr('class', 'val').attr('x', x1 + colW / 2).attr('y', y1 + h / 2).attr('dy', '0.35em').attr('text-anchor', 'middle').style('fill', s.light ? null : '#fff').text(v);
-      else small.push({ v, ym: y1 + h / 2 });
-      acc += v;
-    }
-    // Étiquettes hors segment, du bas vers le haut, alternées à gauche et à droite de la colonne,
-    // espacées d'au moins 11 px de chaque côté ; à droite, au-delà des relances si leur colonne est à cette hauteur
-    const rvTop = num(r, rel.k) ? y(num(r, rel.k)) - 14 : Infinity;
-    const last = [Infinity, Infinity];
-    small.forEach((l, j) => {
-      const side = j % 2, yy = Math.min(l.ym, last[side] - 11); last[side] = yy;
-      const x = side ? (yy < rvTop ? x1 + colW + 3 : x2 + colW + 3) : x1 - 3;
-      svg.append('text').attr('class', 'val').attr('x', x).attr('y', yy).attr('dy', '0.35em').attr('text-anchor', side ? 'start' : 'end').text(l.v);
-    });
-    const rv = num(r, rel.k);
-    if (rv) {
-      const hr = y(0) - y(rv);
-      seg(rel, x2, y(rv), hr + 1);
-      if (hr >= 14 && colW >= 14) svg.append('text').attr('class', 'val').attr('x', x2 + colW / 2).attr('y', y(rv) + hr / 2).attr('dy', '0.35em').attr('text-anchor', 'middle').style('fill', '#fff').text(rv);
-      else svg.append('text').attr('class', 'val').attr('x', x2 + colW / 2).attr('y', y(rv) - 4).attr('text-anchor', 'middle').text(rv);
-    }
-    svg.append('text').attr('class', 'wk').attr('x', cx).attr('y', H - 6).attr('text-anchor', 'middle').text(fdm(r.du));
-  });
-});
 
 // Sankey du funnel (dessiné à la main : arbre, chaque nœud n'a qu'un parent)
 dash.draw('sankey', (box) => {
@@ -1063,7 +977,9 @@ dash.draw('sankey', (box) => {
   if (!links.length) { box.append(el('p', 'pe-vide', 'Aucune offre de la sélection.')); return; }
   const css = getComputedStyle(box);
   // Couleurs : vert = passe à l'étape suivante, bleu = écarté par l'utilisateur, rouge = refus, gris = en attente
-  const col = { suite: '#2e9e5b', perte: '#2f6fd0', encours: css.getPropertyValue('--cds-chart-muted').trim() || '#bbb', refus: css.getPropertyValue('--cds-chart-status-critical').trim() || '#c33' };
+  // (jetons du thème, lus une fois : suivent le mode clair ou sombre)
+  const tok = (n, f) => css.getPropertyValue(n).trim() || f;
+  const col = { suite: tok('--color-ok', '#2e9e5b'), perte: tok('--pe-ecarte', '#2f6fd0'), encours: tok('--cds-chart-muted', '#bbb'), refus: tok('--color-bad', '#c33') };
   // Nœuds : racine + une cible par lien
   const ids = (l) => String(l.ids || '').split(',').filter(Boolean);
   const root = { key: links[0].de + '@0', name: links[0].de, niveau: 0, type: 'suite', n: d3.sum(links.filter(l => l.niveau === 1), l => l.n), kids: [],
@@ -1141,9 +1057,10 @@ dash.draw('kanban', (board) => {
   // Section du Sankey choisie : seulement les étapes présentes, refus et écartées compris
   const stages = f ? [...STAGE_ORDER.filter(s => offres.some(o => o.etape === s && !o.discuter)), ...(offres.some(o => o.discuter) ? [DISC] : [])] : [...ACTIVE, DISC];
   board.replaceChildren(...stages.map(stage => {
-    const items = (stage === DISC ? offres.filter(x => x.discuter) : offres.filter(x => x.etape === stage && !x.discuter)).sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (stage === 'Entretien'
+    const tard = (x) => stage !== DISC && stage !== 'Entretien' && x.relance && x.relance < today ? 0 : 1;
+    const items = (stage === DISC ? offres.filter(x => x.discuter) : offres.filter(x => x.etape === stage && !x.discuter)).sort((a, b) => tard(a) - tard(b) || (Number(b.score) || 0) - (Number(a.score) || 0) || (stage === 'Entretien'
       ? itvKey(a).localeCompare(itvKey(b))
-      : (a.relance || '9').localeCompare(b.relance || '9')));  // score décroissant dans chaque étape
+      : (a.relance || '9').localeCompare(b.relance || '9')));  // relances en retard d'abord, puis score décroissant
     const col = el('div', 'pe-col' + (ownStage === stage ? ' on' : ownStage ? ' off' : ''));
     // Titre de colonne cliquable : filtre les autres blocs sur les offres de cette étape
     const h = el('h3'), hb = el('button', 'pe-colsel'); hb.type = 'button';
@@ -1173,7 +1090,7 @@ dash.draw('kanban', (board) => {
       const bits = [];
       if (x.score != null && x.score !== '') bits.push(`${x.score}/100`);
       if (x.pays_n) bits.push(x.pays_n);
-      b.append(el('span', 'meta', bits.join(' · ')));
+      b.append(el('span', 'meta', bits.join(', ')));
       if (stage === DISC) b.append(el('span', 'meta', `étape : ${x.etape}`));
       else if (stage === 'Entretien') b.append(el('span', 'meta', x.entretien ? `entretien ${fd(x.entretien)}` : 'entretien à fixer'));
       else if (x.relance) b.append(el('span', x.relance < today ? 'late' : x.relance <= in7 ? 'due' : 'meta', `relance ${fd(x.relance)}`));
@@ -1188,19 +1105,32 @@ dash.draw('kanban', (board) => {
 // Fiche
 dash.draw('fiche', (n) => {
   const o = isOk('offres') && window.pe.sel != null ? dash.data('offres').data.find(x => x.id === window.pe.sel) : null;
-  if (!o) { n.textContent = '—'; return; }
   const k = n.dataset.k;
+  // Ligne vide : masquée avec son intitulé
+  const montre = (vis) => { n.hidden = !vis; const dt = n.previousElementSibling; if (dt && dt.tagName === 'DT') dt.hidden = !vis; };
+  if (!o) { if (k === 'cle') n.replaceChildren(); else n.textContent = '—'; montre(true); return; }
   if (k === 'titre') { n.textContent = `#${o.id} ${o.entreprise}`; return; }
-  if (k === 'score') { n.replaceChildren(); n.append(el('span', '', o.score != null && o.score !== '' ? `${o.score}/100 ` : 'non noté ')); if (o.verdict) n.append(el('span', 'pe-tag ' + verdictCls(o.verdict), o.verdict)); return; }
-  if (k === 'lien') {
-    const v = o.lien || '';
-    if (/^https?:\/\//.test(v)) { const a = el('a', '', 'ouvrir l\'offre'); a.href = v; a.target = '_blank'; a.rel = 'noopener'; n.replaceChildren(a); }
-    else n.textContent = v || '—';
+  if (k === 'cle') {
+    const tags = el('p');
+    tags.append(el('span', 'pe-fscore', o.score != null && o.score !== '' ? `${o.score}/100` : 'non noté'));
+    if (o.verdict) tags.append(el('span', 'pe-tag ' + verdictCls(o.verdict), o.verdict));
+    if (o.etape) tags.append(el('span', 'pe-tag', o.etape));
+    const act = el('p'); const v = o.lien || '';
+    if (/^https?:\/\//.test(v)) { const a = el('a', 'pe-fbtn', 'Ouvrir l\'offre'); a.href = v; a.target = '_blank'; a.rel = 'noopener'; act.append(a); }
+    if (o.dossier) {
+      const chemin = CANDIDATURES + String(o.dossier).replace(/\//g, '\\');
+      const b = el('button', 'pe-fbtn', 'Copier le chemin du dossier'); b.type = 'button'; b.title = chemin;
+      b.addEventListener('click', () => copier(b, chemin)); act.append(b);
+    }
+    n.replaceChildren(tags, ...(act.childElementCount ? [act] : []));
     return;
   }
-  if (k === 'jours_sans_action') { n.textContent = o.jours_sans_action != null && o.jours_sans_action !== '' ? `${o.jours_sans_action} j` : '—'; return; }
   const v = o[k];
-  n.textContent = v == null || v === '' ? '—' : (['candidature', 'relance', 'entretien'].includes(k) ? fd(String(v)) : String(v));
+  const vide = v == null || v === '';
+  montre(!vide);
+  if (vide) { n.textContent = '—'; return; }
+  if (k === 'jours_sans_action') { n.textContent = `${v} j`; return; }
+  n.textContent = ['candidature', 'relance', 'entretien'].includes(k) ? fd(String(v)) : String(v);
 });
 
 // Radar des critères de la fiche
@@ -1254,7 +1184,7 @@ dash.draw('funnel', (box) => {
   if (!isOk('entonnoir') || !isOk('entonnoir_score')) { box.replaceChildren(); return; }
   const rows = dash.data('entonnoir').data, parts = dash.data('entonnoir_score').data;
   const BANDS = ['85+', '70–84', '55–69', '< 55', 'non noté'];
-  // Couleurs : vert foncé → vert clair quand le score baisse, rouge sous 55, gris non noté
+  // Gamme d'intensité (03/12/2026) : violet foncé → clair quand le score baisse, gris non noté
   const cls = { '85+': 'b85', '70–84': 'b70', '55–69': 'b55', '< 55': 'blow', 'non noté': 'bnn' };
   const max = Math.max(1, ...rows.map(r => r.n));
   const langStats = isOk('stats') ? dash.data('stats').data.filter(s => s.dimension === 'langue') : [];
@@ -1375,7 +1305,7 @@ dash.draw('dim', (tb) => {
     const rate = s.taux_entretien;
     if (Number(rate) > 0) {
       const bar = el('span', 'pe-ibar'); bar.style.width = `${Math.max(2, Number(rate) / scale * 4)}rem`;
-      bar.style.background = d3.interpolateRgb('#9fd3a6', '#1b6e3a')(Number(rate) / scale);
+      bar.style.background = `color-mix(in srgb, var(--pe-int) ${Math.round(30 + 70 * Number(rate) / scale)}%, var(--color-panel))`;
       t.append(bar, el('span', '', `${rate} %`));
     } else t.append(el('span', '', '—'));
     tr.append(el('td', '', s.valeur), el('td', 'num', String(s.evaluees ?? '')), el('td', 'num', String(s.candidatures ?? '')), el('td', 'num', String(s.reponses ?? '')), el('td', 'num', String(s.entretiens ?? '')), t);
@@ -1437,8 +1367,10 @@ dash.draw('pcarte', (box) => {
   const W = Math.max(320, box.clientWidth || 800), H = Math.round(W * 0.48);
   const proj = d3.geoNaturalEarth1().fitExtent([[2, 2], [W - 2, H - 2]], { type: 'Sphere' });
   const path = d3.geoPath(proj);
-  const muted = getComputedStyle(box).getPropertyValue('--cds-chart-muted').trim() || '#ccc';
-  const col = (n) => !n ? muted : n >= 1 ? '#1f7a45' : n >= 0.8 ? '#4fa86b' : '#a9d3a0';
+  // Priorité = intensité : du violet le plus foncé (Prioritaire) au plus clair (Acceptable) ; gris = exclu
+  const css = getComputedStyle(box), tok = (n, f) => css.getPropertyValue(n).trim() || f;
+  const muted = tok('--cds-chart-muted', '#ccc'), p1 = tok('--pe-int-4', '#6a4fc0'), p08 = tok('--pe-int-3', '#9d8bd6'), p04 = tok('--pe-int-1', '#ddd6f0');
+  const col = (n) => !n ? muted : n >= 1 ? p1 : n >= 0.8 ? p08 : p04;
   const NOMS = { 1: 'Prioritaire', 0.8: 'Souhaitable', 0.4: 'Acceptable', 0: 'Exclu' };
   const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Carte des pays visés par priorité');
   const tip = d3.select(box).append('div').attr('class', 'tip').style('display', 'none');
@@ -1484,11 +1416,18 @@ dash.draw('all', (tb) => {
     const v = el('td'); if (o.verdict) v.append(el('span', 'pe-tag ' + verdictCls(o.verdict), o.verdict));
     tr.append(el('td', 'num', o.id), el('td', '', o.entreprise), el('td', '', o.poste), el('td', '', o.pays_n || o.pays || ''), el('td', '', o.etape),
       el('td', 'num', o.score != null && o.score !== '' ? String(o.score) : ''), v, el('td', '', fd(o.candidature)), el('td', '', fd(o.relance)));
-    tr.addEventListener('click', () => openFiche(o.id));
+    cliquable(tr, o.id);
     return tr;
   }));
 });
 dash.draw('count', (n) => { n.textContent = isOk('offres') ? String(filtered().length) : '—'; });
+// Nombre d'offres de chaque filtre d'étape, sans tenir compte de la recherche
+dash.draw('nchip', (n) => {
+  const b = n.closest('[data-etape]'); const f = b ? b.dataset.etape : '';
+  if (!isOk('offres')) { n.textContent = ''; return; }
+  const rows = dash.data('offres').data;
+  n.textContent = String(f === 'actives' ? rows.filter(o => ACTIVE.includes(o.etape)).length : f ? rows.filter(o => o.etape === f).length : rows.length);
+});
 
 document.querySelectorAll('.pe-q').forEach(inp => inp.addEventListener('input', () => { window.pe.q = inp.value; dash.draw('all'); dash.draw('count'); }));
 document.querySelectorAll('.pe-chips [data-etape]').forEach(b => b.addEventListener('click', () => {

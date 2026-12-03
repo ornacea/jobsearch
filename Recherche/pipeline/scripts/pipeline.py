@@ -330,7 +330,7 @@ def compute_followups(o):
 
 
 def done_followups(o):
-    """Relances deja faites (historique du graphique « Travail par semaine »)."""
+    """Relances deja faites."""
     return [f for f in o.get('followups') or [] if f.get('done')]
 
 
@@ -1080,29 +1080,6 @@ def parametres_rows():
     return out
 
 
-def activite_rows(st):
-    """Un evenement date par ligne, pour le graphique « Travail par semaine » : evaluation (evaluated_at), candidature
-    (applied_on), relance faite (followups.done_on), entretien (interviews.at, statut fait/reporte/vide = prevu)."""
-    out = []
-    for o in st['offers'].values():
-        base = {'id': str(o.get('id')), 'entreprise': o.get('company') or ''}
-        # evaluation : premiere date connue ; une date posterieure a la candidature ou au premier entretien est un
-        # rescoring (evaluated_at est ecrase a chaque `score`), pas du travail de la semaine : non comptee
-        ev = str(o.get('first_evaluated_at') or o.get('evaluated_at') or '')[:10]
-        debut = min([str(x)[:10] for x in [o.get('applied_on')] + [i.get('at') for i in o.get('interviews') or []] if x] or ['9999'])
-        if ev and ev <= debut:
-            out.append({'date': ev, 'type': 'evaluation', 'statut': '', **base})
-        if o.get('applied_on'):
-            out.append({'date': str(o['applied_on'])[:10], 'type': 'candidature', 'statut': '', **base})
-        for f in o.get('followups') or []:
-            if f.get('done') and f.get('done_on'):
-                out.append({'date': str(f['done_on'])[:10], 'type': 'relance', 'statut': f.get('kind') or '', **base})
-        for i in o.get('interviews') or []:
-            if i.get('at'):
-                out.append({'date': str(i['at'])[:10], 'type': 'entretien', 'statut': i.get('statut') or '', **base})
-    return sorted(out, key=lambda a: a['date'])
-
-
 PREP_DOC = re.compile(r'carte|r[ée]ponse|prep|entretien|pitch|plan.?90|questions', re.I)
 
 
@@ -1135,7 +1112,7 @@ def docs_prep(dossier):
 
 
 def entretiens_rows(st):
-    """Entretiens des 14 derniers jours et des 30 prochains, avec dossier et documents de préparation (onglet « Cette semaine »)."""
+    """Entretiens des 14 derniers jours et des 30 prochains, avec dossier et documents de préparation (onglet « Agenda »)."""
     t, maint = today(), now()[:16]
     rows = []
     for o in st['offers'].values():
@@ -1152,16 +1129,16 @@ def entretiens_rows(st):
             passe = at[:16].replace(' ', 'T') < maint if len(at) > 10 else at[:10] < t.isoformat()
             rows.append({'id': str(o['id']), 'entreprise': o.get('company') or '', 'poste': o.get('role') or '', 'etape': o.get('stage') or '',
                          'at': at[:16].replace('T', ' '), 'avec': i.get('with') or '', 'format': i.get('format') or '',
-                         'statut': statut, 'bilan': (i.get('bilan') or '')[:300],
+                         'statut': statut, 'bilan': i.get('bilan') or '',
                          'a_debriefer': bool(passe and statut in ('', 'prévu')),
                          'dossier': f'Recherche/Candidatures/{dos}' if dos else '', 'documents': ' | '.join(docs),
-                         'action': (o.get('next_action') or '')[:200]})
+                         'action': o.get('next_action') or ''})
     return sorted(rows, key=lambda r: r['at'])
 
 
 def export_dashboard():
     """Ecrit pipeline/dashboard/pipeline.json : une ligne par enregistrement, colonne `table` (offre, echeance, palier,
-    reponse, stat, critere, parametre, activite, entretien), a partir de la base."""
+    reponse, stat, critere, parametre, entretien), a partir de la base."""
     st = load_state()
     out = os.path.join(PIPE, 'dashboard')
     os.makedirs(out, exist_ok=True)
@@ -1175,12 +1152,12 @@ def export_dashboard():
         offres.append({'id': str(o.get('id')), 'entreprise': o.get('company') or '(entreprise inconnue)','poste': o.get('role') or '',
                        'pays': o.get('country') or '', 'etape': o.get('stage') or '', 'statut': o.get('status') or '',
                        'score': o.get('score'), 'verdict': o.get('verdict') or '',
-                       'relance': (o.get('followup_on') or '')[:10], 'action': (o.get('next_action') or '')[:160],
+                       'relance': (o.get('followup_on') or '')[:10], 'action': o.get('next_action') or '',
                        'entretien': nxt['at'][:16].replace('T', ' ') if nxt else '',
                        'entretien_avec': (nxt.get('with') or '') if nxt else ''})
         if o.get('stage') in ACTIVE and o.get('followup_on'):
             ech.append({'date': o['followup_on'][:10], 'type': 'Relance', 'id': str(o['id']),
-                        'entreprise': o.get('company') or '', 'detail': (o.get('next_action') or '')[:120]})
+                        'entreprise': o.get('company') or '', 'detail': o.get('next_action') or ''})
         for i in o.get('interviews', []):
             # un entretien qui a un statut (fait, reporté…) n'est plus une échéance, même le jour même (comme `due` → a_debriefer)
             if i.get('at', '')[:10] >= t.isoformat() and not i.get('statut'):
@@ -1199,18 +1176,17 @@ def export_dashboard():
                   'jours_sans_action': _days_since(src.get('updated_at') or src.get('applied_on') or src.get('date_found')),
                   'mail': mail_etat(src, st) if src.get('stage') == 'Candidaté' else '',
                   'relances': ' '.join(f"{f['kind']}:{'fait' if f.get('done') else f['due']}" for f in src.get('followups') or [])})
-    rep = [{'thread': r.get('thread') or '', 'id': r.get('id') or '', 'entreprise': r.get('company') or '', 'type': r.get('type') or '', 'resume': (r.get('summary') or '')[:200],
+    rep = [{'thread': r.get('thread') or '', 'id': r.get('id') or '', 'entreprise': r.get('company') or '', 'type': r.get('type') or '', 'resume': r.get('summary') or '',
             'date': (r.get('date') or '')[:10], 'proposition': r.get('proposal') or ''}
            for r in st.get('responses', []) if not r.get('handled')]
     itw_rows = entretiens_rows(st)
     s = stats_rows(st)
     crit_rows = criteres_rows([o['id'] for o in offres])
-    act = activite_rows(st)
     # Un seul fichier, une ligne par enregistrement, `table` dit lequel : un seul envoi par mise a jour du tableau de bord.
     rows = ([{'table': 'offre', **o} for o in offres] + [{'table': 'echeance', **e} for e in ech] +
             [{'table': 'palier', **p} for p in pal] + [{'table': 'reponse', **r} for r in rep] + [{'table': 'stat', **x} for x in s] +
             [{'table': 'critere', **c} for c in crit_rows] + [{'table': 'parametre', **x} for x in parametres_rows()] +
-            [{'table': 'activite', **a} for a in act] + [{'table': 'entretien', **e} for e in itw_rows])
+            [{'table': 'entretien', **e} for e in itw_rows])
     with open(os.path.join(out, 'pipeline.json'), 'w', encoding='utf-8') as f:
         json.dump(rows, f, ensure_ascii=False)
     print(json.dumps({'offres': len(offres), 'echeances': len(ech), 'paliers': len(pal), 'reponses': len(rep), 'stats': len(s),
