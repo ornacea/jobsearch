@@ -13,6 +13,7 @@
 !/.claude/skills/
 !/.claude/references/
 !/.claude/settings.example.json
+!/.claude/hooks/
 # Données personnelles (modèles *.example.md versionnés à la place)
 /.claude/references/story-bank.md
 /.claude/references/voice-profile.md
