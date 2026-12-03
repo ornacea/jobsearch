@@ -262,5 +262,30 @@ class PrefiltreTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+PAGES = [os.path.join(PIPE, *p) for p in (('dashboard', 'index.html'), ('artefacts', 'geographie', 'index.html'),
+                                           ('docs', 'guide-pipeline-emploi.html'))]
+
+
+@unittest.skipUnless(shutil.which('node'), 'node absent : syntaxe des pages non vérifiée')
+class PagesTest(unittest.TestCase):
+    """Syntaxe JavaScript des trois pages claude.ai : une erreur bloque tout le script de la page."""
+    def test_scripts_des_pages(self):
+        import re, subprocess
+        for page in PAGES:
+            with self.subTest(page=os.path.relpath(page, PIPE)):
+                self.assertTrue(os.path.exists(page), 'page absente')
+                html = io.open(page, encoding='utf-8').read()
+                code = '\n'.join(re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S | re.I))
+                self.assertTrue(code.strip(), 'aucun script dans la page')
+                fd, js = tempfile.mkstemp(suffix='.js')
+                try:
+                    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                        f.write(code)
+                    r = subprocess.run(['node', '--check', js], capture_output=True, text=True, encoding='utf-8', errors='replace')
+                    self.assertEqual(r.returncode, 0, r.stderr.strip()[-800:])
+                finally:
+                    os.remove(js)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)
