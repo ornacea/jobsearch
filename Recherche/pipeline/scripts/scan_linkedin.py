@@ -57,7 +57,8 @@ def fetch(url):
     for essai in (1, 2):
         req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.8'})
         try:
-            with urllib.request.urlopen(req, timeout=15) as r:
+            # URL https constante (JOB_URL, SEARCH_URL)
+            with urllib.request.urlopen(req, timeout=15) as r:  # nosec B310
                 return r.status, r.read().decode('utf-8', 'ignore')
         except urllib.error.HTTPError as e:
             if e.code == 429 and essai == 1:

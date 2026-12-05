@@ -20,6 +20,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -37,8 +38,8 @@ def git(*a):
 
 
 def claude(*a):
-    return subprocess.run(['claude', *a], capture_output=True, text=True, encoding='utf-8', errors='replace',
-                          shell=(os.name == 'nt'))
+    return subprocess.run([shutil.which('claude') or 'claude', *a], capture_output=True, text=True, encoding='utf-8',
+                          errors='replace')
 
 
 def main():

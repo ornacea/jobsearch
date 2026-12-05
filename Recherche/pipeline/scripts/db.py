@@ -101,14 +101,15 @@ def exists(path):
 
 
 def _select(con, table, cols, lead='', order='pos'):
-    return con.execute(f'SELECT {lead}{_cols(cols)}, absent, extra FROM {table} ORDER BY {order}')
+    # tables et colonnes : constantes du module, jamais une saisie
+    return con.execute(f'SELECT {lead}{_cols(cols)}, absent, extra FROM {table} ORDER BY {order}')  # nosec B608
 
 
 def _insert(con, table, head, lead, item, cols):
     """Insère un dict : colonnes de tête `head` (valeurs `lead`), puis colonnes du modèle, absent, extra."""
     vals, absent, extra = _split(item, cols)
     marks = _marks(len(lead) + len(cols) + 2)
-    con.execute(f'INSERT INTO {table} ({head}, {_cols(cols)}, absent, extra) VALUES ({marks})',
+    con.execute(f'INSERT INTO {table} ({head}, {_cols(cols)}, absent, extra) VALUES ({marks})',  # nosec B608
                 [*lead, *vals, absent, extra])
 
 
@@ -144,7 +145,7 @@ def save(path, st):
     try:
         with con:
             for t in TABLES:
-                con.execute(f'DELETE FROM {t}')
+                con.execute(f'DELETE FROM {t}')  # nosec B608
             for pos, o in enumerate(st['offers'].values()):
                 o = dict(o)
                 lists = {}

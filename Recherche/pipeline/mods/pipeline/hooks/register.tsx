@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Card, Due, Itw, Milestone, Pend, Snap } from '../types'
 import { ENV_FERMEE, ENV_OUVERTE } from './enveloppes'
+import { messageMaj, verifierMaj } from './maj'
 import { AGENT_INCONNU, accordCouvre, avecLibelles, chargerUtilisateur, clicsParRef, externalAction, isFinalAction, mcpParts, readOnlyDenied, rediger, utilisateur } from './quality'
 import type { RedigerInput } from './quality'
 
@@ -559,6 +560,8 @@ export const register: Register = on => {
     $.ui.status(`${gmail ? 'Gmail ✓' : 'Gmail ✗'} · ${chrome ? 'Chrome ✓' : 'Chrome ✗'}`)
     if (!chrome) $.ui.toast('Claude in Chrome ne répond pas : LinkedIn (prospection, contacts, envois) indisponible. Ouvrez Chrome et l’extension Claude, puis /pipeline sync.')
     if (!gmail) $.ui.toast('Gmail n’est pas connecté : reconnectez-le dans Paramètres › Connecteurs (l’autorisation OAuth ne peut pas être donnée par le mod). En attendant : brouillons .eml locaux.')
+    const maj = await verifierMaj($, heureLocale(await $.clock.now()).slice(0, 10))
+    if (maj) $.ui.toast(messageMaj(maj))
     return next(e)
   })
 

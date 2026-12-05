@@ -18,3 +18,22 @@ jobs:
       - run: pip install -r Recherche/pipeline/requirements.txt
       - run: python -m py_compile Recherche/pipeline/scripts/*.py
       - run: python Recherche/pipeline/tests/test_pipeline.py
+
+  # Sécurité : failles Python (bandit, gravité moyenne et plus), dépendances vulnérables (pip-audit),
+  # secrets dans tout l'historique (gitleaks, sortie masquée).
+  securite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install bandit==1.9.4 pip-audit==2.10.1
+      - run: bandit -q -ll $(git ls-files '*.py')
+      - run: pip-audit -r Recherche/pipeline/requirements.txt
+      - run: >-
+          docker run --rm -v "$PWD:/repo"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
+          ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner

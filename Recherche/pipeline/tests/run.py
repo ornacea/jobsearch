@@ -4,6 +4,7 @@
 Code de sortie 0 seulement si tout passe ; bump_version.py refuse de publier sinon.
 """
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -15,8 +16,8 @@ MOD = os.path.join(PIPE, 'mods', 'pipeline')
 
 def step(nom, argv, cwd):
     t = time.time()
-    r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace',
-                       shell=(os.name == 'nt' and argv[0] == 'claude'))
+    argv = [shutil.which(argv[0]) or argv[0], *argv[1:]]  # chemin complet (claude.exe), sans shell
+    r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     ok = r.returncode == 0
     print(f"{'OK ' if ok else 'ÉCHEC'} {nom} ({time.time() - t:.1f} s)")
     if not ok:

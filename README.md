@@ -81,6 +81,20 @@ claude plugin marketplace add ./Recherche/pipeline/mods
 claude plugin install pipeline@recherche-emploi-local
 ```
 
+### Updates
+
+At startup (at most once a day) the mod checks the latest release of this repository on GitHub, with one anonymous request and no personal data, and shows a notification when a newer version exists. To update:
+```powershell
+git pull
+```
+```powershell
+claude plugin marketplace update recherche-emploi-local
+```
+```powershell
+claude plugin update pipeline@recherche-emploi-local
+```
+Then restart the app. To turn the check off: `"verifier_mises_a_jour": false` in `utilisateur.json`. To get an e-mail on each release as well: **Watch → Custom → Releases** on GitHub.
+
 ## Usage rules
 
 - Offer states: only through `py -3 Recherche/pipeline/scripts/pipeline.py`, never by editing the database or the Excel tracker (read-only export).

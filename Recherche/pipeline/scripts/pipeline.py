@@ -439,7 +439,7 @@ def sync(dry=False):
     # 2) lignes a exporter, par numero
     rows_out = {o['no']: [o.get(k) for _, k in COLS] for o in offers.values()
                 if isinstance(o.get('no'), int) and not o.get('no_tracker')}
-    sig = hashlib.sha1(json.dumps(sorted(rows_out.items()), ensure_ascii=False, default=str).encode()).hexdigest()
+    sig = hashlib.sha1(json.dumps(sorted(rows_out.items()), ensure_ascii=False, default=str).encode(), usedforsecurity=False).hexdigest()  # signature de changement, pas de sécurité
     etat, written, added, bk = 'inchange', 0, 0, None
     if dry:
         etat = 'simulation'

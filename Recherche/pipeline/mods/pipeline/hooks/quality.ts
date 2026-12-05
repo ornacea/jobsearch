@@ -91,6 +91,7 @@ export type Utilisateur = {
   typographie_courrier?: boolean
   titres_qualificatifs?: string[]
   serveurs_gmail?: string[]
+  verifier_mises_a_jour?: boolean
 }
 let USER: Utilisateur = {}
 let ROOT_DIR = ''
@@ -331,6 +332,26 @@ const UPLOAD = /(Claude_Browser__file_upload|claude-in-chrome__(file_upload|uplo
 // JavaScript exécuté dans une page : peut cliquer, soumettre un formulaire ou envoyer des données ailleurs, sous des formes
 // qu'aucun motif ne reconnaît (« ['sub'+'mit']() », « new Image().src = »). Toujours à confirmer.
 const JS_TOOL = /(Claude_Browser__javascript_tool|claude-in-chrome__javascript_tool)$/
+// Script qui peut faire partir quelque chose : clic (les clics de script déclenchent l'action du bouton), soumission,
+// touche Entrée, réseau, navigation, injection de HTML ou d'élément qui charge une URL, et toute forme masquée
+// (« ['sub'+'mit'] », échappements, eval, atob). Un script qui ne fait que lire la page ou saisir des valeurs
+// (value, input/change/blur, DataTransfer) reste une étape préparatoire : il remplit un formulaire en shadow DOM
+// (SmartRecruiters, Workday) que les références d'accessibilité ne voient pas.
+const JS_RISQUE = /\.click\s*\(|\bclick\b['"`]|Mouse\s*Event|Pointer\s*Event|submit|requestSubmit|['"`](Enter|Return|NumpadEnter)['"`]|keyCode\s*:\s*13|\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeerConnection|\bImage\s*\(|\bAudio\s*\(|\.src\b|\bsrc\s*=|href|\baction\b|formAction|location|\bopen\s*\(|postMessage|\bimport\s*\(|Worker|\bnavigator\b|innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write|createElement\s*\(\s*(?!['"`]input['"`]\s*\))|setAttribute\s*\(\s*['"`](src|href|action|formaction|on\w+)|\bon\w+\s*=|\beval\b|Function\s*\(|setTimeout\s*\(\s*['"`]|setInterval\s*\(\s*['"`]|atob|fromCharCode|\\x[0-9a-f]{2}|\\u[0-9a-f{]|\[\s*['"`][^\]]*['"`]\s*\+|\[\s*`|\b(window|globalThis|self|top|parent|opener|frames)\s*\[|document\s*\[|cookie|localStorage|sessionStorage|indexedDB|\bcaches\b/i
+
+/** Motif de risque d'un script exécuté dans la page, ou null s'il ne fait que lire ou saisir des valeurs. */
+export function jsRisque(code: unknown): string | null {
+  const m = String(code ?? '').match(JS_RISQUE)
+  return m ? m[0].trim().slice(0, 40) : null
+}
+
+/** Description du script pour la confirmation : « Envoyer ? » s'il peut faire partir quelque chose, « Préparer » sinon. */
+function jsAction(code: unknown): string {
+  const t = String(code ?? '').replace(/\s+/g, ' ').slice(0, 120)
+  const r = jsRisque(code)
+  // Le code n'est pas recopié dans « Préparer » : un mot du script (« confirm-email ») le ferait passer pour un geste final.
+  return r ? `Envoyer ? JavaScript exécuté dans la page (${r}) : ${t}` : `Préparer : JavaScript qui lit ou remplit la page (${String(code ?? '').length} caractères)`
+}
 // Bureau piloté (computer use) : Entrée, Espace sur un bouton, ou un texte qui finit par un retour à la ligne envoie ce qui est saisi.
 const DESKTOP_ACT = /^mcp__computer-use__(key|type|computer_batch|hold_key)$/
 // Touches qui ne valident rien : navigation, effacement, copier-coller, saut de ligne dans un message (Maj+Entrée), caractères.
@@ -511,7 +532,7 @@ export function externalAction(tool: string, input: Record<string, unknown>): st
   if (ARTIFACT_PUB.test(tool) && /^(users|org|public)$/.test(String(input.shared_live ?? ''))) return `Publier : nouvelle version d'un artefact déjà partagé (${String(input.shared_live)})`
   if (GMAIL_TRASH.test(tool)) return `Envoyer à la corbeille ou en spam (Gmail) : ${String(input.threadId ?? input.messageId ?? input.id ?? '?')}`
   if (UPLOAD.test(tool)) return `Envoyer un fichier dans la page : ${JSON.stringify(input.paths ?? input.imageId ?? '?').slice(0, 160)}`
-  if (JS_TOOL.test(tool)) return `Envoyer ? JavaScript exécuté dans la page : ${String(input.text ?? '').replace(/\s+/g, ' ').slice(0, 120)}`
+  if (JS_TOOL.test(tool)) return jsAction(input.text)
   if (/^(Bash|PowerShell)$/.test(tool) || /^mcp__terminal__run_in_terminal$/.test(tool)) {
     const cmd = String(input.command ?? input.text ?? '')
     return NET_CMD.test(cmd) ? `Envoyer ? Commande qui joint le réseau ou un courrier : ${cmd.replace(/\s+/g, ' ').slice(0, 140)}` : null
@@ -543,7 +564,7 @@ export function externalAction(tool: string, input: Record<string, unknown>): st
       continue
     }
     if (/file_upload|upload_image/.test(name)) { found.push('Envoyer un fichier dans la page'); continue }
-    if (/javascript_tool/.test(name)) { found.push('Envoyer ? JavaScript exécuté dans la page'); continue }
+    if (/javascript_tool/.test(name)) { found.push(jsAction(a.text)); pageChangee = true; continue }
     // Saisie longue (form_input, type) : la page la lit pendant la frappe ; à confirmer comme une étape préparatoire.
     const saisie = name === 'form_input' ? String(a.value ?? '') : a.action === 'type' ? String(a.text ?? '') : ''
     if (saisie.length > SAISIE_MAX) found.push(`Préparer : saisie de ${saisie.length} caractères dans la page`)

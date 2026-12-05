@@ -28,5 +28,6 @@
   "veille_hotes": [],
   "serveurs_gmail": [],
   "pays_alias": {},
-  "lieux_francophones": []
+  "lieux_francophones": [],
+  "verifier_mises_a_jour": true
 }
