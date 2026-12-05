@@ -9,9 +9,10 @@
 .pe {
   --pe-int: #6a4fc0;
   --pe-int-4: var(--pe-int);
-  --pe-int-3: color-mix(in srgb, var(--pe-int) 66%, var(--color-panel));
-  --pe-int-2: color-mix(in srgb, var(--pe-int) 40%, var(--color-panel));
-  --pe-int-1: color-mix(in srgb, var(--pe-int) 18%, var(--color-panel));
+  --pe-int-3: color-mix(in srgb, var(--pe-int) 70%, var(--color-panel));
+  --pe-int-2: color-mix(in srgb, var(--pe-int) 48%, var(--color-panel));
+  /* palier le plus clair à 28 % : encore distinct du fond en thème sombre (18 % s'y confondait) */
+  --pe-int-1: color-mix(in srgb, var(--pe-int) 28%, var(--color-panel));
   --pe-ecarte: #2f6fd0;
 }
 .pe-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
@@ -79,10 +80,17 @@
 .pe-journal summary { cursor: pointer; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
 .pe-journal[open] summary { margin-bottom: var(--cds-gap-xs); }
 /* Colonnes de largeur fixe sur une seule rangée : l'ordre Prospect → Offre se lit toujours de gauche à droite ; défilement horizontal si l'écran est étroit */
-.pe-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(12.5rem, 1fr); gap: var(--cds-gap-md); min-height: 10rem; overflow-x: auto; padding-bottom: var(--cds-gap-sm); scroll-snap-type: x proximity; }
-.pe-col { display: grid; align-content: start; gap: var(--cds-gap-xs); min-width: 0; scroll-snap-align: start; }
-@media (max-width: 40rem) { .pe .pe-etroit { display: none; } }  /* colonnes secondaires, données par la fiche */
-@media print { .pe-board { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); overflow: visible; } }
+/* Colonne vide : réduite à son titre, sans hauteur étirée ; les colonnes remplies se partagent la largeur */
+.pe-board { display: flex; align-items: flex-start; gap: var(--cds-gap-md); overflow-x: auto; padding-bottom: var(--cds-gap-sm); scroll-snap-type: x proximity; }
+.pe-col { display: grid; align-content: start; gap: var(--cds-gap-xs); flex: 1 1 12.5rem; min-width: 12.5rem; scroll-snap-align: start; }
+.pe-col.vide { flex: 0 0 auto; min-width: 0; color: var(--color-fg-muted); }
+.pe-col.vide .pe-colbody { display: none; }
+@media (max-width: 40rem) {
+  .pe .pe-etroit { display: none; }  /* colonnes secondaires, données par la fiche */
+  /* pas de défilement imbriqué sur petit écran : les tables et colonnes s'allongent, la page défile */
+  .pe .pe-tbl, .pe .pe-colbody { max-height: none; }
+}
+@media print { .pe-board { flex-wrap: wrap; overflow: visible; } }
 .pe-col h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0; display: flex; justify-content: space-between; gap: var(--cds-gap-sm); }
 .pe-col h3 .n { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
 .pe-colbody { display: grid; gap: var(--cds-gap-xs); max-height: 30rem; overflow: auto; }
@@ -112,7 +120,7 @@
 .pe-radar svg { display: block; overflow: visible; }
 .pe-radar .ring { fill: none; stroke: var(--color-border-line); }
 .pe-radar .axis { stroke: var(--color-border-line); }
-.pe-radar .lbl { fill: var(--color-fg-muted); font-size: 11px; font-family: var(--font-anthropic-sans); }
+.pe-radar .lbl { fill: var(--color-fg-muted); font-size: 12px; font-family: var(--font-anthropic-sans); }
 .pe-radar .area { fill-opacity: .22; stroke-width: 2; }
 .pe-radar .pt { cursor: default; }
 .pe-radar .tip { position: absolute; pointer-events: none; background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 4px 8px; font-size: var(--cds-font-size-caption); white-space: nowrap; }
@@ -123,8 +131,8 @@
 .pe-frow .bar.loss { background: var(--cds-chart-status-critical); }
 .pe-funnel { position: relative; }
 .pe-fbars { display: flex; flex-direction: column; gap: 2px; }
-.pe-frow .lbar { display: flex; height: 1rem; gap: 1px; border-radius: var(--cds-radius); overflow: hidden; }
-.pe-frow .lseg { display: flex; align-items: center; justify-content: center; gap: 3px; background: var(--cds-chart-muted); color: var(--color-fg); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; cursor: default; }
+.pe-frow .lbar { display: flex; height: 1.125rem; gap: 1px; border-radius: var(--cds-radius); overflow: hidden; }
+.pe-frow .lseg { display: flex; align-items: center; justify-content: center; gap: 3px; background: var(--cds-chart-muted); color: var(--color-fg); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; cursor: default; }
 /* tons pastel des drapeaux */
 .pe .lFR { background: #b9cdea; color: #0b2c57; } .pe .lEN { background: #f2bcc4; color: #5c0d18; }
 .pe .lDE { background: #c9c9c9; color: #2b2b2b; } .pe .lES { background: #fbe7a1; color: #5a0a0d; }
@@ -132,7 +140,7 @@
 .pe-frow .lseg .flag svg { width: 100%; height: 100%; display: block; }
 .pe-frow .lseg .code { font-weight: var(--cds-font-weight-medium); }
 .pe-frow .sbar { display: flex; height: 1.25rem; border-radius: var(--cds-radius); overflow: hidden; gap: 1px; }
-.pe-frow .seg { min-width: 2px; font-size: 11px; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; cursor: default; }
+.pe-frow .seg { min-width: 2px; font-size: 12px; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap; cursor: default; }
 /* Tranches de score : la gamme d'intensité, du plus foncé (85+) au plus clair (< 55) ; gris : non noté */
 .pe .b85 { background: var(--pe-int-4); color: #fff; } .pe .b70 { background: var(--pe-int-3); color: var(--color-fg); } .pe .b55 { background: var(--pe-int-2); color: var(--color-fg); }
 .pe .blow { background: var(--pe-int-1); color: var(--color-fg); } .pe .bnn { background: var(--cds-chart-muted); color: var(--color-fg); }
@@ -238,8 +246,8 @@
 .pe-docs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .pe-docs li { border: 1px solid var(--color-border-line); border-radius: 999px; padding: 0 var(--cds-pad-sm); overflow-wrap: anywhere; }
 .pe-path { display: flex; gap: var(--cds-gap-xs); align-items: center; min-width: 0; border-top: 1px dashed var(--color-border-line); padding-top: var(--cds-gap-xs); }
-.pe-path code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--color-fg-muted); font-size: 11px; }
-.pe-path button { font: inherit; font-size: 11px; color: var(--color-fg-muted); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 0 var(--cds-pad-sm); cursor: pointer; flex: none; }
+.pe-path code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.pe-path button { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 0 var(--cds-pad-sm); cursor: pointer; flex: none; }
 .pe-tag.warn { color: var(--color-warn); }
 [data-dash-source-state=empty] { color: transparent; }
 [data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
@@ -783,6 +791,8 @@ document.querySelectorAll('.pe-sommaire [data-vers]').forEach(b => b.addEventLis
 // Anciens liens (#aujourdhui, #semaine, #taches) : ouvrent l'Agenda
 const ALIAS = { aujourdhui: 'agenda', semaine: 'agenda', taches: 'agenda' };
 showTab(ALIAS[location.hash.slice(1)] || location.hash.slice(1) || 'agenda');
+// Lien vers un onglet suivi dans la page même (ancre changée sans rechargement)
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h) showTab(ALIAS[h] || h); });
 
 // Chiffres simples
 dash.draw('v', (n) => {
@@ -1011,6 +1021,23 @@ dash.draw('sankey', (box) => {
     p.kids.forEach(place);
   };
   place(root);
+  // Libellés : centrés sur leur nœud, puis écartés d'au moins une ligne (16 px) sans sortir du cadre.
+  // Une colonne dont un libellé déborde sur la suivante est traitée avec elle : leurs libellés ne se chevauchent plus.
+  const LH = 16, lblW = (d) => (narrow && d.name.length > 16 ? 16 : d.name.length) * 6.6 + String(d.n).length * 7 + 14;
+  const bandes = [];
+  for (let lvl = 0; lvl <= maxLvl; lvl++) {
+    const ici = [...nodes.values()].filter(d => d.niveau === lvl);
+    const prec = bandes[bandes.length - 1];
+    if (prec && prec.deborde) prec.noeuds.push(...ici); else bandes.push({ noeuds: ici });
+    bandes[bandes.length - 1].deborde = lvl < maxLvl && ici.some(d => xOf(lvl) + nodeW + lblW(d) > xOf(lvl + 1));
+  }
+  for (const bande of bandes) {
+    const col = bande.noeuds.sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2));
+    let prev = -Infinity;
+    for (const d of col) { d.ly = Math.max(d.y + d.h / 2, prev + LH); prev = d.ly; }
+    let next = H + 2;
+    for (const d of col.reverse()) { d.ly = Math.min(d.ly, next - LH); next = d.ly; }
+  }
   const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H + 8}`).attr('role', 'img').attr('aria-label', 'Diagramme de Sankey du funnel');
   const tip = d3.select(box).append('div').attr('class', 'tip').style('display', 'none');
   const show = (ev, text) => {
@@ -1040,7 +1067,12 @@ dash.draw('sankey', (box) => {
       .on('click', () => pick(d))
       .on('mousemove', (ev) => show(ev, `${d.name} : ${d.n}` + (d.parent ? ` (${Math.round(d.n / d.parent.n * 100)} % de ${d.parent.name.toLowerCase()})` : '')))
       .on('mouseleave', () => tip.style('display', 'none'));
-    const t = svg.append('text').attr('class', 'nlbl hit').attr('x', x + nodeW + 6).on('click', () => pick(d)).attr('y', d.y + d.h / 2).attr('dy', '0.35em');
+  }
+  // Libellés après tous les nœuds (jamais masqués par un nœud voisin) ; un trait relie au nœud le libellé déplacé
+  for (const d of all) {
+    const x = xOf(d.niveau), cy = d.y + d.h / 2;
+    if (Math.abs(d.ly - cy) > 3) svg.append('path').attr('d', `M${x + nodeW},${cy} L${x + nodeW + 4},${d.ly}`).attr('stroke', 'var(--color-fg-muted)').attr('fill', 'none').attr('stroke-width', 1);
+    const t = svg.append('text').attr('class', 'nlbl hit').attr('x', x + nodeW + 6).on('click', () => pick(d)).attr('y', d.ly).attr('dy', '0.35em');
     t.append('tspan').text(narrow && d.name.length > 16 ? d.name.slice(0, 15) + '…' : d.name);
     t.append('tspan').attr('class', 'n').text(` ${d.n}`);
   }
@@ -1061,7 +1093,7 @@ dash.draw('kanban', (board) => {
     const items = (stage === DISC ? offres.filter(x => x.discuter) : offres.filter(x => x.etape === stage && !x.discuter)).sort((a, b) => tard(a) - tard(b) || (Number(b.score) || 0) - (Number(a.score) || 0) || (stage === 'Entretien'
       ? itvKey(a).localeCompare(itvKey(b))
       : (a.relance || '9').localeCompare(b.relance || '9')));  // relances en retard d'abord, puis score décroissant
-    const col = el('div', 'pe-col' + (ownStage === stage ? ' on' : ownStage ? ' off' : ''));
+    const col = el('div', 'pe-col' + (items.length ? '' : ' vide') + (ownStage === stage ? ' on' : ownStage ? ' off' : ''));
     // Titre de colonne cliquable : filtre les autres blocs sur les offres de cette étape
     const h = el('h3'), hb = el('button', 'pe-colsel'); hb.type = 'button';
     hb.append(el('span', '', stage), el('span', 'n', String(items.length)));

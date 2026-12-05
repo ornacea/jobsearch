@@ -354,6 +354,7 @@ footer { color: var(--muted); font-size: .88rem; border-top: 1px solid var(--lin
 </div>
 
 <script>
+document.documentElement.lang = 'fr';  // l'hôte fournit <html> : langue posée ici (lecteurs d'écran, césure)
 const CMDS = [
   { g: 'jour', daily: true, n: '/recherche-emploi', w: 'Chaque jour', d: "Le processus complet : synchro (avec Agenda), réponses Gmail, relances dues, prochaine étape de chaque offre active ; le lundi /cibles ; puis /prospecter et /evaluer des offres que tu choisis.", s: 'À chaque décision' },
   { g: 'jour', daily: true, n: '/pipeline', c: '/pipeline [sync | auto on | auto off]', w: 'À tout moment', d: "Vue d'ensemble : offres par étape, relances dues, entretiens sous 48 h. « sync » réexporte le tracker (si besoin) et met à jour le tableau de bord.", s: '' },
