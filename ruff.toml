@@ -1,0 +1,18 @@
+# Règles de style et de propreté du code Python du dépôt (ruff check, en local et dans la CI).
+target-version = "py310"
+line-length = 120
+
+[lint]
+# erreurs (E, F, W), imports triés (I), syntaxe moderne (UP), pièges (B), simplifications (SIM, FURB, PIE),
+# noqa inutiles (RUF100)
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "FURB", "PIE", "RUF100"]
+ignore = [
+  "E501",    # longueur de ligne : laissée au jugement (chaînes et regex longues)
+  "E731",    # lambdas nommées : idiome du dépôt pour les petits utilitaires
+  "SIM105",  # contextlib.suppress : try/except/pass reste plus lisible ici
+  "SIM108",  # ternaires imposés : pas toujours plus clairs
+  "UP031",   # formatage % : gardé là où il sert de gabarit (URL LinkedIn)
+]
+
+[lint.per-file-ignores]
+"Recherche/pipeline/tests/*" = ["B", "SIM"]

@@ -9,7 +9,6 @@ import type { RedigerInput } from './quality'
 
 // Dossiers : racine du projet de la session (une session en worktree lit les données du dépôt principal,
 // seules versionnées hors des données personnelles). Fixés par initDirs() en tête de session.start et de load().
-let ROOT_DIR = ''
 let ES_DIR = ''
 let MIRRORS: string[] = []
 let SKILL_DIR = ''
@@ -24,7 +23,6 @@ export function racineDepot(dir: string): string {
 }
 
 function setDirs(root: string): void {
-  ROOT_DIR = root
   ES_DIR = `${root}/Recherche`
   const nom = root.split('/').pop() ?? ''
   // state.json : le fichier lui-même sur l'ordinateur, sinon le miroir déposé par device_stage_files (session cloud).
@@ -173,7 +171,7 @@ function lancerVeilleurGeo($: EngineInterface): void {
           // « pret … » au démarrage du veilleur : un report fait pendant que la session était fermée est publié aussi
           // (publierCarte ignore ce qui a déjà été publié).
           const m = line.match(/^(?:report|pret) (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\|(pipeline_\d{14}\.json)\s*$/)
-          if (m) await publierCarte($, m[1], m[2])
+          if (m?.[1] && m[2]) await publierCarte($, m[1], m[2])
         }
       }
     } catch (err) {
@@ -756,7 +754,7 @@ export const register: Register = on => {
     const els = $.ui.resolve(e)
     const { Box, Text, Button } = els
     // Svg n'existe que sur le bureau : enveloppes Segoe MDL2 dessinées ; ailleurs, emoji
-    const Svg = e.surface === 'desktop' && 'Svg' in els ? (els as { Svg: (typeof els)['Box'] }).Svg : null
+    const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg ?? null : null
     const env = (m: Card['mail']) => (m === 'reponse' || m === 'contacte') && Svg
       ? <Svg source={m === 'reponse' ? ENV_OUVERTE : ENV_FERMEE} alt={m === 'reponse' ? 'réponse reçue' : 'contacté, sans réponse'} width={13} height={13} />
       : null

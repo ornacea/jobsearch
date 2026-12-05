@@ -27,6 +27,7 @@ from collections import namedtuple
 
 import pays
 
+
 def _tables():
     """Codes de pays (2-3 capitales) et noms reconnus dans un lieu : index géographique puis pays_alias."""
     codes, noms = dict(pays.codes_iso()), [(pays.norm(n), n) for n in pays.codes_iso().values()]
@@ -188,7 +189,7 @@ def parse_pipes(head, blk, rap):
     lieu = bm.group(3)
     country = pays_de(lieu)
     return _offre(bm.group(1).strip(), bm.group(2).strip(), lieu.strip(), country,
-                  'FR' if (country == 'France' or _langue_fr(blk, re.I)) else 'EN',
+                  'FR' if (country == 'France' or _langue_fr(blk, re.IGNORECASE)) else 'EN',
                   _g(r'Lien\s*:\s*(https?://\S+)', blk), rap.src, _candidats(blk),
                   _salaire(re.search(r'[Ss]alaire\s*:?\s*([^.;\n]+)', blk)), _publie_il_y_a(blk, rap.dt),
                   int(bm.group(4)))
@@ -210,7 +211,7 @@ def parse_score_100(head, blk, rap):
     if not comp:
         raise TitreInvalide
     # puce « - Lieu : Ville, Région, XX. Publiée il y a 3 h, moins de 25 candidats. Salaire non affiché. »
-    l1 = _g(r'^\s*-\s*Lieu\s*:\s*(.+)$', blk, 1, re.M) or ''
+    l1 = _g(r'^\s*-\s*Lieu\s*:\s*(.+)$', blk, 1, re.MULTILINE) or ''
     lieu = re.split(r'\.\s', l1)[0].strip().rstrip('.')
     code = lieu.rsplit(',', 1)[-1].strip()
     country = PAYS.get(code) or pays_de(lieu) or pays_de(head)
@@ -222,7 +223,7 @@ def parse_score_100(head, blk, rap):
     sal = (re.search(r'Salaire\s*:?\s*([^.\n]+)', l1)
            or re.search(r'((?:Fixe|Package|Salaire)\s[^.\n]*?\d[^.\n]*?)\s+affiché', l1))
     posted = _publie_il_y_a(l1, rap.dt) or _publie_le(l1, rap.dt)
-    return _offre(comp.strip(), role.strip(), lieu or country, country, _langue(blk, country, re.I),
+    return _offre(comp.strip(), role.strip(), lieu or country, country, _langue(blk, country, re.IGNORECASE),
                   _g(r'Liens?\s*:\s*(https?://[^\s;,)]+)', blk), rap.src, _candidats(l1), _salaire(sal), posted, fit)
 
 
@@ -235,7 +236,7 @@ def parse_score_estime(head, blk, rap):
     if not role:
         raise TitreInvalide
     # 1re puce : « - Ville, XX. Publiée le JJ/MM. Moins de 25 candidats. Salaire non affiché. »
-    l1 = _g(r'^\s*-\s*(.+)$', blk[len(blk.split('\n')[0]):], 1, re.M) or ''
+    l1 = _g(r'^\s*-\s*(.+)$', blk[len(blk.split('\n')[0]):], 1, re.MULTILINE) or ''
     phr = [x.strip().rstrip('.') for x in re.split(r'\.\s', l1)]
     ip = next((i for i, x in enumerate(phr) if x.startswith('Publiée')), 1)
     lieu = phr[ip - 1] if ip > 0 else phr[0]
@@ -247,7 +248,7 @@ def parse_score_estime(head, blk, rap):
     code = lieu.rsplit(',', 1)[-1].strip()
     country = PAYS.get(code) or pays_de(lieu) or pays_de(head)
     sal = re.search(r'Salaire\s*:?\s*([^.\n]+)', blk)
-    langue = 'FR' if (country == 'France' or _langue_fr(blk, re.I) or _lieu_fr(lieu)) else 'EN'
+    langue = 'FR' if (country == 'France' or _langue_fr(blk, re.IGNORECASE) or _lieu_fr(lieu)) else 'EN'
     return _offre(comp.strip(), role.strip(), lieu.rsplit(',', 1)[0].strip() if ',' in lieu else lieu, country,
                   langue, _g(r'Lien\s*:\s*(https?://\S+)', blk), rap.src, _candidats(blk), _salaire(sal),
                   _publie_le(blk, rap.dt), int(tm.group(3)))
@@ -302,14 +303,14 @@ def parse_rapport(f):
     """Offres d'un rapport de veille ; avertissements sur stderr."""
     with open(f, encoding='utf-8') as fh:
         t = fh.read()
-    m = re.search(r'^## (?:Offres retenues|Retenues).*?$(.*?)(?=^## |\Z)', t, re.S | re.M)
+    m = re.search(r'^## (?:Offres retenues|Retenues).*?$(.*?)(?=^## |\Z)', t, re.DOTALL | re.MULTILINE)
     if not m:
         print('NO SECTION', f, file=sys.stderr)
         return []
     dt, tag = date_rapport(f)
     rap = Rapport(dt, 'Veille Gmail ' + (tag or f[-13:-3]))
     offres = []
-    for blk in re.split(r'^### ', m.group(1), flags=re.M)[1:]:
+    for blk in re.split(r'^### ', m.group(1), flags=re.MULTILINE)[1:]:
         head = blk.split('\n')[0].strip()
         try:
             offres.append(parse_bloc(head, blk, rap))

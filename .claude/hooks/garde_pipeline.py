@@ -17,7 +17,6 @@ Passe de veille sans surveillance (variable PIPELINE_VEILLE_AUTO=1, posée par s
 Code 2 + message sur stderr = refus expliqué à Claude.
 """
 import fnmatch
-import io
 import json
 import os
 import re
@@ -47,7 +46,7 @@ VEILLE_PIPELINE = ('dedupe', 'find', 'prefiltre')
 
 def _utilisateur():
     try:
-        return json.load(io.open(os.path.join(PIPE, 'utilisateur.json'), encoding='utf-8-sig'))
+        return json.load(open(os.path.join(PIPE, 'utilisateur.json'), encoding='utf-8-sig'))
     except Exception:
         return {}
 
@@ -64,19 +63,19 @@ ECRITURE = re.compile(
     r'sqlite3|\bUPDATE\b|\bINSERT\b|\bDELETE\b|\bDROP\b|\bALTER\b|executescript|\.execute\(|\.commit\(|'
     r'openpyxl|\.save\(|xlwings|>>?|\btee\b|Set-Content|Add-Content|Out-File|Clear-Content|'
     r'\brm\b|\bdel\b|Remove-Item|\bmv\b|\bcp\b|Copy-Item|Move-Item|Rename-Item|\bsed\s+-i|truncate|'
-    r'\.write\(|write_text|write_bytes|json\.dump', re.I)
+    r'\.write\(|write_text|write_bytes|json\.dump', re.IGNORECASE)
 # métacaractères : enchaînement, redirection, commentaire, substitution, saut de ligne
 META = re.compile(r'[;&|#`<>\r\n]|\$\(|\$\{')
 PY = r'(?:py(?:\.exe)?(?:\s+-3(?:\.\d+)?)?|python(?:3(?:\.\d+)?)?(?:\.exe)?)'
 # commandes sûres qui peuvent citer un fichier protégé : le script en tête, rien d'enchaîné
 SURES = re.compile(r'^\s*(?:' + PY + r'\s+["\']?(?:[^\s"\']*[\\/])?(?:pipeline\.py|tests[\\/]run\.py|test_pipeline\.py|'
-                   r'bump_version\.py|publier_public\.py)["\']?(?:\s|$)|git\s)', re.I)
-PY_CODE = re.compile(r'(?:^|[\s(])' + PY + r'(?:\s+-[A-Za-z]+)*\s+(?:-c\b|-\s*$|-\s)', re.I | re.M)
+                   r'bump_version\.py|publier_public\.py)["\']?(?:\s|$)|git\s)', re.IGNORECASE)
+PY_CODE = re.compile(r'(?:^|[\s(])' + PY + r'(?:\s+-[A-Za-z]+)*\s+(?:-c\b|-\s*$|-\s)', re.IGNORECASE | re.MULTILINE)
 # sqlite3 lancé comme programme, où que ce soit dans la commande (début, après ; & | ( ` $( ou xargs, exec, cmd /c…) ;
 # le mot cité en argument (grep sqlite3 …) reste permis
 SQLITE = re.compile(r'(?:^|[;&|(`{]|\$\(|\b(?:xargs|exec|env|nohup|time|start|call|/c|-Command)\s+)\s*["\']?'
-                    r'(?:[^\s"\';&|]*[\\/])?sqlite3(?:\.exe)?\b', re.I | re.M)
-SENSIBLE = re.compile(r'pipeline|\.db\b|sqlite|criteres|cibles|state\.json|tracker|\.xlsx', re.I)
+                    r'(?:[^\s"\';&|]*[\\/])?sqlite3(?:\.exe)?\b', re.IGNORECASE | re.MULTILINE)
+SENSIBLE = re.compile(r'pipeline|\.db\b|sqlite|criteres|cibles|state\.json|tracker|\.xlsx', re.IGNORECASE)
 
 
 def refuser(cible):

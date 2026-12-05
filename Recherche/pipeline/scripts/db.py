@@ -79,7 +79,7 @@ def _join(row, cols):
     skip = set(json.loads(absent)) if absent else set()
     ex = json.loads(extra) if extra else {}
     d = {}
-    for c, v in zip(cols, vals):
+    for c, v in zip(cols, vals, strict=True):
         if c in ex:
             d[c] = ex.pop(c)
         elif c not in skip:

@@ -1,5 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
+// présent à l'exécution des tests, absent de la lib es2023 du typage
+declare const setTimeout: (f: (v?: unknown) => void, ms: number) => unknown
+
 const PANE = {
   plugin: 'pipeline', component: 'Pane', requestId: 'pipeline',
   props: { title: 'Pipeline', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },

@@ -197,7 +197,7 @@ def nouveau_texte(texte, sel, idx):
     notes = {k: v for k, v in notes.items() if 'visa' not in v.lower()}
     b = bareme(sel, idx, notes)
     # 1. barème du critère geographie
-    m = re.search(r'(\n  geographie:\n)(.*?)(\n  \w[\w_]*:\n)', texte, re.S)
+    m = re.search(r'(\n  geographie:\n)(.*?)(\n  \w[\w_]*:\n)', texte, re.DOTALL)
     if not m:
         raise SystemExit('critère geographie introuvable dans criteres.yaml')
     corps = m.group(2)
@@ -275,7 +275,7 @@ def controler(old, new):
     try:
         n = yaml.safe_load(new)
     except yaml.YAMLError as e:
-        raise SystemExit(f"criteres.yaml non écrit : YAML invalide ({str(e)[:200]})")
+        raise SystemExit(f"criteres.yaml non écrit : YAML invalide ({str(e)[:200]})") from e
     if _hors_geo(yaml.safe_load(old)) != _hors_geo(n):
         raise SystemExit("criteres.yaml non écrit : la sélection changerait autre chose que la géographie")
 

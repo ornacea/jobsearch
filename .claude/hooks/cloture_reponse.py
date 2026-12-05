@@ -11,7 +11,7 @@ import sys
 for _f in (sys.stdout, sys.stderr):
     _f.reconfigure(encoding="utf-8")
 
-FORMULE = re.compile(r'^\W*bien\s+à\s+vous\W*$', re.I)
+FORMULE = re.compile(r'^\W*bien\s+à\s+vous\W*$', re.IGNORECASE)
 
 
 def dernier_texte(transcript):
@@ -36,13 +36,13 @@ def dernier_texte(transcript):
 
 def derniere_ligne_libre(texte):
     dans_code, derniere = False, ''
-    for l in texte.splitlines():
-        if l.strip().startswith('```'):
+    for ligne in texte.splitlines():
+        if ligne.strip().startswith('```'):
             dans_code = not dans_code
             derniere = ''
             continue
-        if not dans_code and l.strip():
-            derniere = '' if l.lstrip().startswith('>') else l.strip()
+        if not dans_code and ligne.strip():
+            derniere = '' if ligne.lstrip().startswith('>') else ligne.strip()
     return '' if dans_code else derniere
 
 

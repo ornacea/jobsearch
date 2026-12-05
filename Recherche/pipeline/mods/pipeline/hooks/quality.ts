@@ -148,9 +148,9 @@ const titleQual = () => new RegExp(`^(${(USER.titres_qualificatifs?.length ? USE
 function familyNames(input: RedigerInput): string[] {
   const names = new Set(USER.nom_famille ? [USER.nom_famille] : [])
   const src = `${input.recipient ?? ''} ${input.facts}`
-  for (const m of src.matchAll(/\b[A-ZÀ-Ý][a-zà-ÿ]+(?:-[A-ZÀ-Ý][a-zà-ÿ]+)?\s+((?:[Dd]'|[Dd]e\s+)?[A-ZÀ-Ý]{2,}[A-ZÀ-Ý'’-]*)/g)) names.add(m[1].replace(/^(d'|de\s+)/i, ''))
+  for (const m of src.matchAll(/\b[A-ZÀ-Ý][a-zà-ÿ]+(?:-[A-ZÀ-Ý][a-zà-ÿ]+)?\s+((?:[Dd]'|[Dd]e\s+)?[A-ZÀ-Ý]{2,}[A-ZÀ-Ý'’-]*)/g)) names.add((m[1] ?? '').replace(/^(d'|de\s+)/i, ''))
   // Destinataire « Prénom Nom, rôle » : tout ce qui suit le prénom est le nom de famille.
-  const who = (input.recipient ?? '').split(/[,–(]/)[0].trim().split(/\s+/)
+  const who = ((input.recipient ?? '').split(/[,–(]/)[0] ?? '').trim().split(/\s+/)
   if (who.length >= 2) names.add(who.slice(1).join(' ').replace(/^(d['’]|de\s+)/i, ''))
   return [...names].filter(n => n.length >= 3)
 }
@@ -167,7 +167,7 @@ export function formIssues(text: string, input: RedigerInput): string[] {
     qualRe = /^$/ // motif invalide dans utilisateur.json : contrôle des titres ignoré
   }
   for (const m of text.matchAll(TITLE_HEAD)) {
-    const [whole, head, , qual] = m
+    const [whole = '', head = '', , qual = ''] = m
     if (!qualRe.test(qual)) continue
     if (/^[a-zà-ÿ]/.test(head) || /^[a-zà-ÿ]/.test(qual)) bad.push(whole.trim())
   }
@@ -385,7 +385,7 @@ export function urlSuspecte(url: unknown): string | null {
   if (p.username || p.password) return 'URL avec identifiant avant « @ »'
   const labels = p.hostname.split('.')
   if (p.hostname.length > 100 || labels.some(l => l.length > 40) || labels.length > 8) return `nom d'hôte qui transporte des données (${p.hostname.length} caractères)`
-  const parts = [...p.pathname.split('/'), ...[...p.searchParams.keys()], ...[...p.searchParams.values()], p.hash.slice(1)]
+  const parts = [...p.pathname.split('/'), ...p.search.slice(1).split(/[&=]/), p.hash.slice(1)]
   const long = parts.map(x => { try { return decodeURIComponent(x) } catch { return x } }).find(x => x.length > 160)
   return long ? `URL qui transporte ${long.length} caractères de données` : null
 }
@@ -457,7 +457,7 @@ export function readOnlyDenied(agentType: string | undefined, tool: string, inpu
 /** Serveur et outil MCP d'un nom d'outil (« mcp__claude-in-chrome__computer » → claude-in-chrome, computer). */
 export function mcpParts(tool: string): { server: string; name: string } | null {
   const m = tool.match(/^mcp__(.+?)__(.+)$/)
-  return m ? { server: m[1], name: m[2] } : null
+  return m?.[1] && m[2] ? { server: m[1], name: m[2] } : null
 }
 
 /** Clics par référence d'un appel de navigateur (« ref_12 »), avec l'onglet, pour lire le vrai libellé de l'élément. */

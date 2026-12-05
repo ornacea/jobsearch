@@ -76,8 +76,7 @@ def main():
     if os.path.exists(CL):
         with open(CL, encoding='utf-8') as f:
             body = f.read()
-    if body.startswith(HEAD):
-        body = body[len(HEAD):]
+    body = body.removeprefix(HEAD)
     cl = HEAD + f"\n## {new} — {datetime.date.today().isoformat()}\n" + (f'- {msg}\n' if msg else '') + body
     raw = raw[:m.start()] + f'"version": "{new}"' + raw[m.end():]
     json.loads(raw)  # plugin.json reste valide

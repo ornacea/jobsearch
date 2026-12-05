@@ -23,8 +23,8 @@ import json
 import os
 import sys
 import textwrap
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Optional
 
 try:
     import requests
@@ -50,8 +50,8 @@ except ImportError:
 @dataclass
 class DetectorResult:
     name: str
-    score: Optional[float]   # 0-100 % AI, or None
-    error: Optional[str] = None
+    score: float | None   # 0-100 % AI, or None
+    error: str | None = None
 
 
 def detect_gptzero(text: str) -> DetectorResult:
@@ -338,7 +338,7 @@ def main():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
-    text = args.text if args.text else sys.stdin.read()
+    text = args.text or sys.stdin.read()
     text = text.strip()
     if len(text) < 50:
         print("WARNING: text is very short. Detectors are unreliable below 100 words.\n",

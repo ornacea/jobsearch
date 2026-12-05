@@ -24,7 +24,6 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 
-
 def _prospection():
     """Intitulés et lieux de recherche : criteres.yaml > prospection (postes, lieux_linkedin), sinon le modèle."""
     pipe = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -75,7 +74,7 @@ def clean(s):
 
 
 def grab(rx, txt):
-    m = re.search(rx, txt, re.S)
+    m = re.search(rx, txt, re.DOTALL)
     return clean(m.group(1)) if m else ''
 
 

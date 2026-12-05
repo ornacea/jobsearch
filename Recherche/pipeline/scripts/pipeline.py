@@ -35,7 +35,18 @@ Regles :
 - Aucune colonne du tracker n'est supprimee ; seules les colonnes V a Z sont ajoutees.
 - Sauvegardes dans pipeline/backups/ : tracker avant chaque export, base une fois par jour (20 gardees).
 """
-import contextlib, hashlib, html, json, os, re, shutil, sqlite3, sys, time, unicodedata, zipfile
+import contextlib
+import hashlib
+import html
+import json
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import time
+import unicodedata
+import zipfile
 from datetime import date, datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -75,19 +86,7 @@ BACKUPS_KEPT = 20
 # Contacté avant Candidaté dans l'ordre du funnel : contact pris avant de postuler
 STAGES = ['Prospect', 'Évalué', 'CV prêt', 'Contacté', 'Candidaté', 'Entretien', 'Offre', 'Refus', 'Écartée']
 # Refus = candidature ou entretien sans suite ; Écartée = offre jamais candidatée (NO-GO, annulée, abandonnée)
-STATUS_TO_STAGE = {
-    'To review': 'Évalué', 'In progress': 'CV prêt', 'Applied': 'Candidaté',
-    'Interview': 'Entretien', 'Offer': 'Offre',
-    'Rejected': 'Refus', 'Cancelled': 'Écartée', 'Discarded': 'Écartée',
-}
 CLOSED_STATUSES = {'Rejected', 'Cancelled', 'Discarded'}
-
-
-def stage_for(status, o, default=None):
-    """Etape deduite du statut : une offre fermee n'est en Refus que si une candidature a ete envoyee."""
-    if status in CLOSED_STATUSES:
-        return 'Refus' if o.get('applied_on') else 'Écartée'
-    return STATUS_TO_STAGE.get(status, default)
 
 
 STATUSES = ['To review', 'In progress', 'Applied', 'Interview', 'Offer', 'Rejected', 'Cancelled', 'Discarded']
@@ -490,7 +489,7 @@ def export_tracker(rows_out):
             r, next_row, added = next_row, next_row + 1, added + 1
             for h, _ in COLS:
                 ws.cell(r, headers[h])._style = ws.cell(r - 1, headers[h])._style
-        for (h, k), v in zip(COLS, vals):
+        for (h, k), v in zip(COLS, vals, strict=True):
             c = ws.cell(r, headers[h])
             if to_json(c.value) != to_json(v):
                 if v is None and c.hyperlink:
@@ -533,7 +532,7 @@ STOP_ROLE = {'h', 'f', 'hf', 'm', 'w', 'de', 'du', 'des', 'la', 'le', 'les', 'et
 
 def employer(company):
     """Employeur reel : le client nomme dans « Cabinet (client : X) », sinon l'entreprise. Premier mot significatif."""
-    m = re.search(r'client\s*:\s*([^)]+)', str(company or ''), re.I)
+    m = re.search(r'client\s*:\s*([^)]+)', str(company or ''), re.IGNORECASE)
     return first(m.group(1) if m else company)
 
 
@@ -713,7 +712,6 @@ def add_prospects(path, use_seen=True):
         (rejected.append((c, r)) if r else passed.append(c))
     passed = passed[:20]
     st = load_state()
-    stamp = datetime.now().strftime('%Y%m%d')
     ids, out = [], []
     for c, reason in [(c, None) for c in passed] + rejected:
         oid = next_id(st)  # identifiant definitif des la creation : le meme dans le tracker, drafts/<id>/ et le tableau de bord
@@ -791,7 +789,7 @@ def salaire_texte(sal):
     rng = f"{sal['min']}–{sal['max']}" if sal.get('max') not in (None, '') else f"{sal['min']}+"
     srcs = ' '.join(map(str, sal.get('sources') or []))
     qui = [w for w in ('utilisateur', 'user', USER.get('initiales'), USER.get('nom_famille')) if w]
-    confirme = any(re.search(rf'\b{re.escape(w)}\b', srcs, re.I) for w in qui)
+    confirme = any(re.search(rf'\b{re.escape(w)}\b', srcs, re.IGNORECASE) for w in qui)
     nat = 'publié' if sal.get('publie') else ("confirmé par l'utilisateur" if confirme else 'estimé')
     conf = f", confiance {sal['confiance']}" if sal.get('confiance') and nat == 'estimé' else ''
     return f"{rng} k {sal.get('devise', 'EUR')} {sal.get('base', 'fixe')} ({nat}{conf})"[:120]
@@ -830,7 +828,7 @@ def nb_candidats(oid, o):
     p = os.path.join(PIPE, 'drafts', oid, 'offre.md')
     if os.path.exists(p):
         for line in _read_text(p, 'utf-8-sig').splitlines():
-            if re.match(r'\s*[-*]?\s*\**candidats', line, re.I):
+            if re.match(r'\s*[-*]?\s*\**candidats', line, re.IGNORECASE):
                 vals.append((line.split(':', 1)[-1], 'offre.md'))
                 break
     vals.append((o.get('applicants'), 'tracker'))
@@ -1082,7 +1080,6 @@ def due():
 # ---------- controle qualite d'un document ----------
 # plan a 90 jours, plan a 12 mois ; autres nombres admis sans source : cle nombres_autorises de utilisateur.json
 PLAN_NUMS = {'1', '30', '31', '60', '61', '90', '12'} | {str(n) for n in USER.get('nombres_autorises') or []}
-PHONE = re.compile(r'\d{1,3}(?:[.\s]\d{1,4}){3,}')  # numeros de telephone (+NN.N.NN...)
 # formules interdites : cle formules_interdites de utilisateur.json (anciens chiffres, tournures a eviter)
 BANNED = [str(b).lower() for b in USER.get('formules_interdites') or []]
 AI_WORDS = ['leverage', 'robust', 'seamless', 'crucial', 'comprehensive', 'foster', 'landscape', 'streamline',
@@ -1094,7 +1091,7 @@ def doc_text(path):
     if path.lower().endswith('.docx'):
         with zipfile.ZipFile(path) as z:
             xml = z.read('word/document.xml').decode('utf-8')
-        paras = re.findall(r'<w:p[ >].*?</w:p>', xml, flags=re.S)
+        paras = re.findall(r'<w:p[ >].*?</w:p>', xml, flags=re.DOTALL)
         text = '\n'.join(''.join(re.findall(r'<w:t(?: [^>]*)?>([^<]*)</w:t>', p)) for p in paras)
         if not text.strip():
             raise SystemExit(f'Texte vide extrait de {path} : controle impossible.')
@@ -1251,8 +1248,8 @@ def parametres_rows():
         add('poste', t)
     for k in sorted(k for k in p if k.startswith('mots_cles')):  # mots_cles, mots_cles_<pays>
         add('prospection', ('Mots-clés ' + k[len('mots_cles'):].replace('_', ' ')).strip(), p[k])
-    for pays, txt in (p.get('pays') or {}).items():
-        add('pays', pays.replace('_', ' '), txt)
+    for nom_pays, txt in (p.get('pays') or {}).items():
+        add('pays', nom_pays.replace('_', ' '), txt)
     lbl = {'max_candidats': 'Candidats max.', 'pays_exclus': 'Pays exclus', 'pays_exclus_sauf': 'Pays exclus sauf secteur visé','lieux_exclus': 'Lieux exclus', 'langues_acceptees': 'Langues acceptées',
            'titres_exclus': 'Titres exclus', 'titres_requis': 'Titres requis (un au moins)', 'titres_forts': 'Titres forts (neutralisent les exclusions)',
            'salaire_min_k': 'Fixe minimal affiché (k€)', 'textes_exclus': 'Textes exclus'}
@@ -1274,7 +1271,7 @@ def parametres_rows():
     return out
 
 
-PREP_DOC = re.compile(r'carte|r[ée]ponse|prep|entretien|pitch|plan.?90|questions', re.I)
+PREP_DOC = re.compile(r'carte|r[ée]ponse|prep|entretien|pitch|plan.?90|questions', re.IGNORECASE)
 
 
 def dossier_candidature(o):
@@ -1333,48 +1330,58 @@ def entretiens_rows(st):
     return sorted(rows, key=lambda r: r['at'])
 
 
+PALIER_FR = {'start': 'en cours', 'done': 'fait', 'wait': 'en attente', 'fail': 'échec'}
+
+
+def _offre_dashboard(o, st, jour):
+    """Ligne « offre » du tableau de bord : carte du kanban, fiche offre et filtres.
+    Les prospects sans entreprise (carte LinkedIn muette) restent visibles, sinon ils échappent au tri."""
+    # entretien affiché : le prochain à venir, sinon le dernier passé
+    itv = sorted(o.get('interviews') or [], key=lambda i: i.get('at', ''))
+    nxt = next((i for i in itv if i.get('at', '')[:10] >= jour), None) or (itv[-1] if itv else None)
+    return {'id': str(o.get('id')), 'entreprise': o.get('company') or '(entreprise inconnue)', 'poste': o.get('role') or '',
+            'pays': o.get('country') or '', 'etape': o.get('stage') or '', 'statut': o.get('status') or '',
+            'score': o.get('score'), 'verdict': o.get('verdict') or '',
+            'relance': (o.get('followup_on') or '')[:10], 'action': o.get('next_action') or '',
+            'entretien': nxt['at'][:16].replace('T', ' ') if nxt else '',
+            'entretien_avec': (nxt.get('with') or '') if nxt else '',
+            'pays_n': norm_country(o.get('country')), 'source': norm_source(o.get('source')), 'langue': o.get('language') or '',
+            'candidature': (o.get('applied_on') or '')[:10], 'lien': o.get('link') or '', 'dossier': o.get('folder') or '',
+            # catégorie « À discuter » ; jamais pour une offre close
+            'discuter': (o.get('discuter') or '') if o.get('stage') not in CLOSED else '',
+            'jours_sans_action': _days_since(o.get('updated_at') or o.get('applied_on') or o.get('date_found')),
+            'mail': mail_etat(o, st) if o.get('stage') == 'Candidaté' else '',
+            'relances': ' '.join(f"{f['kind']}:{'fait' if f.get('done') else f['due']}" for f in o.get('followups') or [])}
+
+
+def _echeances(o, jour):
+    """Relance d'une offre active et entretiens à venir."""
+    if o.get('stage') in ACTIVE and o.get('followup_on'):
+        yield {'date': o['followup_on'][:10], 'type': 'Relance', 'id': str(o['id']),
+               'entreprise': o.get('company') or '', 'detail': o.get('next_action') or ''}
+    for i in o.get('interviews', []):
+        # un entretien qui a un statut (fait, reporté…) n'est plus une échéance, même le jour même (comme `due` → a_debriefer)
+        if i.get('at', '')[:10] >= jour and not i.get('statut'):
+            yield {'date': i['at'][:16].replace('T', ' '), 'type': 'Entretien', 'id': str(o['id']),
+                   'entreprise': o.get('company') or '', 'detail': f"{i.get('with', '')} {i.get('format', '')}".strip()}
+
+
 def export_dashboard():
     """Ecrit pipeline/dashboard/pipeline.json : une ligne par enregistrement, colonne `table` (offre, echeance, palier,
     reponse, stat, critere, parametre, entretien), a partir de la base."""
     st = load_state()
     out = os.path.join(PIPE, 'dashboard')
     os.makedirs(out, exist_ok=True)
-    offres, ech = [], []
-    t = today()
-    for o in st['offers'].values():
-        # les prospects sans entreprise (carte LinkedIn muette) restent visibles, sinon ils échappent au tri
-        # entretien affiché : le prochain à venir, sinon le dernier passé
-        itv = sorted(o.get('interviews') or [], key=lambda i: i.get('at', ''))
-        nxt = next((i for i in itv if i.get('at', '')[:10] >= t.isoformat()), None) or (itv[-1] if itv else None)
-        offres.append({'id': str(o.get('id')), 'entreprise': o.get('company') or '(entreprise inconnue)','poste': o.get('role') or '',
-                       'pays': o.get('country') or '', 'etape': o.get('stage') or '', 'statut': o.get('status') or '',
-                       'score': o.get('score'), 'verdict': o.get('verdict') or '',
-                       'relance': (o.get('followup_on') or '')[:10], 'action': o.get('next_action') or '',
-                       'entretien': nxt['at'][:16].replace('T', ' ') if nxt else '',
-                       'entretien_avec': (nxt.get('with') or '') if nxt else ''})
-        if o.get('stage') in ACTIVE and o.get('followup_on'):
-            ech.append({'date': o['followup_on'][:10], 'type': 'Relance', 'id': str(o['id']),
-                        'entreprise': o.get('company') or '', 'detail': o.get('next_action') or ''})
-        for i in o.get('interviews', []):
-            # un entretien qui a un statut (fait, reporté…) n'est plus une échéance, même le jour même (comme `due` → a_debriefer)
-            if i.get('at', '')[:10] >= t.isoformat() and not i.get('statut'):
-                ech.append({'date': i['at'][:16].replace('T', ' '), 'type': 'Entretien', 'id': str(o['id']),
-                            'entreprise': o.get('company') or '', 'detail': f"{i.get('with', '')} {i.get('format', '')}".strip()})
-    ech = [e for e in ech if e['date'][:10] >= (t - timedelta(days=30)).isoformat()]
-    ech.sort(key=lambda e: e['date'])
-    fr = {'start': 'en cours', 'done': 'fait', 'wait': 'en attente', 'fail': 'échec'}
-    pal = [{'heure': p['at'].replace('T', ' ')[:16], 'etat': fr.get(p['state'], p['state']), 'palier': p['step'], 'detail': p.get('detail', '')}
-           for p in reversed(st.get('progress', []))]
-    for o in offres:  # infos utiles a la fiche offre et aux filtres du tableau de bord
-        src = st['offers'].get(o['id'], {})
-        o.update({'pays_n': norm_country(src.get('country')), 'source': norm_source(src.get('source')), 'langue': src.get('language') or '',
-                  'candidature': (src.get('applied_on') or '')[:10], 'lien': src.get('link') or '', 'dossier': src.get('folder') or '',
-                  'discuter': (src.get('discuter') or '') if src.get('stage') not in CLOSED else '',  # categorie « À discuter » ; jamais pour une offre close
-                  'jours_sans_action': _days_since(src.get('updated_at') or src.get('applied_on') or src.get('date_found')),
-                  'mail': mail_etat(src, st) if src.get('stage') == 'Candidaté' else '',
-                  'relances': ' '.join(f"{f['kind']}:{'fait' if f.get('done') else f['due']}" for f in src.get('followups') or [])})
-    rep = [{'thread': r.get('thread') or '', 'id': r.get('id') or '', 'entreprise': r.get('company') or '', 'type': r.get('type') or '', 'resume': r.get('summary') or '',
-            'date': (r.get('date') or '')[:10], 'proposition': r.get('proposal') or ''}
+    jour = today().isoformat()
+    offres = [_offre_dashboard(o, st, jour) for o in st['offers'].values()]
+    depuis = (today() - timedelta(days=30)).isoformat()
+    ech = sorted((e for o in st['offers'].values() for e in _echeances(o, jour) if e['date'][:10] >= depuis),
+                 key=lambda e: e['date'])
+    pal = [{'heure': p['at'].replace('T', ' ')[:16], 'etat': PALIER_FR.get(p['state'], p['state']), 'palier': p['step'],
+            'detail': p.get('detail', '')} for p in reversed(st.get('progress', []))]
+    rep = [{'thread': r.get('thread') or '', 'id': r.get('id') or '', 'entreprise': r.get('company') or '',
+            'type': r.get('type') or '', 'resume': r.get('summary') or '', 'date': (r.get('date') or '')[:10],
+            'proposition': r.get('proposal') or ''}
            for r in st.get('responses', []) if not r.get('handled')]
     itw_rows = entretiens_rows(st)
     s = stats_rows(st)

@@ -9,10 +9,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 for _f in (sys.stdout, sys.stderr):
     _f.reconfigure(encoding="utf-8")
-import tempfile
 
 RACINE = os.environ.get('CLAUDE_PROJECT_DIR') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PIPE = os.path.join(RACINE, 'Recherche', 'pipeline')

@@ -17,7 +17,8 @@ jobs:
           python-version: '3.13'
       - run: pip install -r Recherche/pipeline/requirements.txt
       - run: python -m py_compile Recherche/pipeline/scripts/*.py
-      - run: python Recherche/pipeline/tests/test_pipeline.py
+      - run: python -W error::ResourceWarning Recherche/pipeline/tests/test_pipeline.py
+      - run: pip install ruff==0.17.6 && ruff check $(git ls-files '*.py')
 
   # Sécurité : failles Python (bandit, gravité moyenne et plus), dépendances vulnérables (pip-audit),
   # secrets dans tout l'historique (gitleaks, sortie masquée).

@@ -2,14 +2,28 @@
 
 Lancer : py -3 pipeline/tests/test_pipeline.py (depuis Recherche) ou via pipeline/tests/run.py.
 """
-import contextlib, importlib.util, io, json, os, shutil, sys, tempfile, unittest
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+def lire_json(p, encoding='utf-8'):
+    return json.loads(Path(p).read_text(encoding=encoding))
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIPE = os.path.dirname(HERE)
 ROOT = os.path.dirname(PIPE)
 REAL_DB = os.path.join(PIPE, 'pipeline.db')
 _CFG = os.path.join(PIPE, 'utilisateur.json')
-REAL_TRACKER = os.path.join(ROOT, (json.load(open(_CFG, encoding='utf-8-sig')).get('tracker') if os.path.exists(_CFG) else None)
+REAL_TRACKER = os.path.join(ROOT, (lire_json(_CFG, 'utf-8-sig').get('tracker') if os.path.exists(_CFG) else None)
                             or 'Recherche_Tracker.xlsx')
 sys.path.insert(0, os.path.join(PIPE, 'scripts'))
 import db  # noqa: E402
@@ -117,7 +131,7 @@ class PipelineTest(unittest.TestCase):
         got = self.m.load_state()['offers']
         self.assertEqual(set(got), {'1', '2', '3', '4'})
         self.assertNotIn('base', got['1'])
-        mirror = json.load(open(self.m.STATE, encoding='utf-8'))
+        mirror = lire_json(self.m.STATE)
         self.assertEqual(set(mirror['offers']), {'2', '3', '4'})  # miroir : offres actives seulement
         self.assertEqual(mirror['archived_counts'], {'Refus': 1})
         self.assertTrue(any(f.startswith('pipeline_') for f in os.listdir(os.path.join(self.tmp, 'backups'))))
@@ -237,7 +251,7 @@ class ExportTest(unittest.TestCase):
             st['offers']['5'] = {'id': '5', 'role': 'Chef de projet', 'stage': 'Prospect', 'country': 'Pays A'}
             m.save_state(st)
             quiet(m.export_dashboard)
-            rows = json.load(open(os.path.join(tmp, 'dashboard', 'pipeline.json'), encoding='utf-8'))
+            rows = lire_json(os.path.join(tmp, 'dashboard', 'pipeline.json'))
             r = [x for x in rows if x.get('table') == 'offre' and x.get('id') == '5']
             self.assertEqual(len(r), 1)
             self.assertEqual(r[0]['entreprise'], '(entreprise inconnue)')
@@ -443,7 +457,7 @@ class SecuriteTest(unittest.TestCase):
 
     def test_add_prospects_valeurs_non_scalaires(self):
         self.m.save_state(sample())
-        self.m.prefilter_rules = lambda: {}
+        self.m.prefilter_rules = dict
         p = os.path.join(self.tmp, 'cands.json')
         with open(p, 'w', encoding='utf-8') as f:
             json.dump([{'company': 'Acme' + chr(0xDC80), 'role': {'a': 1}, 'location': ['Paris'], 'link': 'https://example.com/1'}], f)
@@ -547,12 +561,13 @@ PAGES = [os.path.join(PIPE, *p) for p in (('dashboard', 'index.html'), ('artefac
 class PagesTest(unittest.TestCase):
     """Syntaxe JavaScript des trois pages claude.ai : une erreur bloque tout le script de la page."""
     def test_scripts_des_pages(self):
-        import re, subprocess
+        import re
+        import subprocess
         for page in PAGES:
             with self.subTest(page=os.path.relpath(page, PIPE)):
                 self.assertTrue(os.path.exists(page), 'page absente')
-                html = io.open(page, encoding='utf-8').read()
-                code = '\n'.join(re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S | re.I))
+                html = Path(page).read_text(encoding='utf-8')
+                code = '\n'.join(re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.DOTALL | re.IGNORECASE))
                 self.assertTrue(code.strip(), 'aucun script dans la page')
                 fd, js = tempfile.mkstemp(suffix='.js')
                 try:

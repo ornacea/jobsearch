@@ -5,6 +5,7 @@
 !/CLAUDE.md
 !/README.md
 !/bump_version.py
+!/ruff.toml
 !/CHANGELOG.md
 !/.github/
 !/.gitattributes
@@ -20,3 +21,7 @@
 !/Recherche/
 /Recherche/*
 !/Recherche/pipeline/
+
+# Fichiers compilés Python, partout
+__pycache__/
+*.pyc
