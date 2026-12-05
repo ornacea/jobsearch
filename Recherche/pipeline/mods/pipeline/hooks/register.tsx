@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Card, Due, Itw, Milestone, Pend, Snap } from '../types'
 import { ENV_FERMEE, ENV_OUVERTE } from './enveloppes'
 import { messageMaj, verifierMaj } from './maj'
-import { AGENT_INCONNU, accordCouvre, avecLibelles, chargerUtilisateur, clicsParRef, externalAction, isFinalAction, mcpParts, readOnlyDenied, rediger, utilisateur } from './quality'
+import { AGENT_INCONNU, accordCouvre, compteDansPlafond, avecLibelles, chargerUtilisateur, clicsParRef, externalAction, isFinalAction, mcpParts, readOnlyDenied, rediger, utilisateur } from './quality'
 import type { RedigerInput } from './quality'
 
 // Dossiers : racine du projet de la session (une session en worktree lit les données du dépôt principal,
@@ -61,7 +61,7 @@ const suggested = atom({ plugin: 'pipeline', key: 'suggested' } as const, [])
 const chained = atom({ plugin: 'pipeline', key: 'chained' } as const, [])
 const progress = atom({ plugin: 'pipeline', key: 'progress' } as const, [], { shape: 'progress-1' })
 const sends = atom({ plugin: 'pipeline', key: 'sends' } as const, 0)
-const MAX_SENDS = 10 // actions externes confirmées par session (rythme humain sur LinkedIn)
+const MAX_SENDS = 10 // envois vers des personnes confirmés par session (rythme humain sur LinkedIn) ; voir compteDansPlafond
 // Confirmation armée par un « oui » du chat : instant d'expiration (ms), 0 = aucune.
 const chatYes = atom({ plugin: 'pipeline', key: 'confirmUntil' } as const, 0)
 // Nombre d'envois finaux encore couverts par l'accord du chat en cours (« Oui, les deux » = 2).
@@ -661,8 +661,10 @@ export const register: Register = on => {
     const what = externalAction(e.tool, avecLibelles(e.tool as string, input, libelles))
     if (!what) return next(e)
     const isFinal = isFinalAction(what)
+    // Plafond : envois vers des personnes seulement ; git, gh, npx ou une publication d'artefact restent confirmés mais hors compte.
+    const compte = isFinal && compteDansPlafond(e.tool as string)
     const n = await read($, sends)
-    if (isFinal && n >= MAX_SENDS) return { deny: `Plafond de ${MAX_SENDS} actions externes atteint pour cette session (rythme humain). Reprendre plus tard.` }
+    if (compte && n >= MAX_SENDS) return { deny: `Plafond de ${MAX_SENDS} envois vers des personnes atteint pour cette session (rythme humain). Reprendre plus tard.` }
     const nowMs = await $.clock.now()
     // Accord préparatoire (question du mod) : même agent, même serveur, même onglet que l'étape approuvée.
     const acts = (input.actions as { input?: { tabId?: unknown } }[] | undefined) ?? []
@@ -670,7 +672,7 @@ export const register: Register = on => {
     if (isArmed(await read($, prepUntil), nowMs) && (await read($, prepKey)) === cle) {
       if (isFinal) {
         await update($, prepUntil, () => 0)
-        await update($, sends, x => x + 1)
+        if (compte) await update($, sends, x => x + 1)
         $.ui.toast(`Pipeline : envoi confirmé – ${what}`.slice(0, 160))
       }
       return next(e)
@@ -683,7 +685,7 @@ export const register: Register = on => {
         const left = Math.max(1, await read($, yesLeft)) - 1
         await update($, yesLeft, () => left)
         if (left <= 0) await update($, chatYes, () => 0)
-        await update($, sends, x => x + 1)
+        if (compte) await update($, sends, x => x + 1)
         $.ui.toast(`Pipeline : envoi confirmé – ${what}`.slice(0, 160))
       }
       return next(e)
@@ -696,8 +698,9 @@ export const register: Register = on => {
     }
     if (!isYes(answer)) return { deny: `Action externe refusée par l’utilisateur : ${what}` }
     // Accord donné sur une étape préparatoire : il vaut pour le geste final qui suit, dans le même onglet, pendant 3 minutes.
-    if (isFinal) await update($, sends, x => x + 1)
-    else {
+    if (isFinal) {
+      if (compte) await update($, sends, x => x + 1)
+    } else {
       const until = (await $.clock.now()) + PREP_TTL
       await update($, prepUntil, () => until)
       await update($, prepKey, () => cle)

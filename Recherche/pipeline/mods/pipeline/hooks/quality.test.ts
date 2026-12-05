@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { check, externalAction, isFinalAction, setUtilisateur } from './quality'
+import { check, compteDansPlafond, externalAction, isFinalAction, setUtilisateur } from './quality'
 
 setUtilisateur({ cloture: 'Cordialement', typographie_courrier: true, formules_interdites: ['bien cordialement'], nom_complet: 'Camille Durand', nom_famille: 'Durand', email: 'camille.durand@example.com', orthographes: [{ correct: 'Acmetec', fautes: 'akm[eé]tek|acme tech' }] })
 
@@ -68,6 +68,31 @@ test('garde-fou : passe avec « Oui, une fois »', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const r: any = await $.tool.call({ tool: 'mcp__Gmail__send_message', to: ['a@b.c'], subject: 'Hi' } as any)
   expect(r.result?.ran).toBe('mcp__Gmail__send_message')
+})
+
+test('plafond : 10 envois vers des personnes, les commandes de maintenance hors compte', async ($, on) => {
+  engine(on, 'Oui, une fois')
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  // 12 commandes réseau (git push, gh) : toujours confirmées, jamais bloquées par le plafond
+  for (let i = 0; i < 12; i++) {
+    const r: any = await $.tool.call({ tool: 'Bash', command: 'git push origin main' } as any)
+    expect(String(r.deny ?? '')).not.toContain('Plafond')
+  }
+  for (let i = 0; i < 10; i++) {
+    const r: any = await $.tool.call({ tool: 'mcp__Gmail__send_message', to: ['a@b.c'], subject: `Relance ${i}` } as any)
+    expect(r.result?.ran).toBe('mcp__Gmail__send_message')
+  }
+  const onzieme: any = await $.tool.call({ tool: 'mcp__Gmail__send_message', to: ['a@b.c'], subject: 'Relance 11' } as any)
+  expect(String(onzieme.deny ?? '')).toContain('Plafond de 10 envois vers des personnes')
+})
+
+test('plafond : classement des outils', () => {
+  expect(compteDansPlafond('Bash')).toBe(false)
+  expect(compteDansPlafond('PowerShell')).toBe(false)
+  expect(compteDansPlafond('mcp__claude-artifacts__publish_version')).toBe(false)
+  expect(compteDansPlafond('mcp__Gmail__send_message')).toBe(true)
+  expect(compteDansPlafond('mcp__claude-in-chrome__computer')).toBe(true)
+  expect(compteDansPlafond('mcp__Claude_Browser__javascript_tool')).toBe(true)
 })
 
 test('cascade : haiku refusé, sonnet retenu', async ($, on) => {

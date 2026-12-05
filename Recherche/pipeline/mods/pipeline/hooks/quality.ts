@@ -509,6 +509,16 @@ export function isSelfOnly(input: Record<string, unknown>): boolean {
   })
 }
 
+// Actions de maintenance (commandes shell : git, gh, npx ; publication d'artefact ; corbeille Gmail ; lecture d'URL) :
+// toujours confirmées, mais hors du plafond d'envois, qui sert au rythme humain des envois vers des personnes.
+const HORS_PLAFOND = /^(Bash|PowerShell|mcp__terminal__run_in_terminal)$/
+
+/** Vrai si l'action compte dans le plafond d'envois par session : un envoi vers des personnes (mail, invitation, partage,
+ *  geste dans une page : LinkedIn, formulaire de candidature, script de page). */
+export function compteDansPlafond(tool: string): boolean {
+  return !(HORS_PLAFOND.test(tool) || ARTIFACT_PUB.test(tool) || GMAIL_TRASH.test(tool) || URL_TOOL.test(tool))
+}
+
 /** Vrai pour le geste final d'une action externe (envoi, soumission), faux pour une étape préparatoire. */
 export function isFinalAction(what: string): boolean {
   return what.startsWith('Envoyer un e-mail') || / l'événement Agenda « /.test(what) || FINAL_RE.test(what)
