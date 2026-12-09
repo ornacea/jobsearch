@@ -8,7 +8,11 @@ description: "Modifie le mod « pipeline » de l'utilisateur (panneau kanban, co
 Source unique : `Recherche/pipeline/mods/pipeline` (dépôt git `recherche-emploi` à la racine). Installé comme `pipeline@recherche-emploi-local` (portée projet) ; Claude exécute une **copie en cache** : éditer la source ne suffit pas.
 
 ## Où est quoi
-- `hooks/register.tsx` : panneau (`compute`, rendu), `nextStep()` (enchaînement : Évalué+In progress → postuler, CV prêt → remplir, Candidaté sans contact noté → contacter, Entretien → prep), commandes (`COMMANDS`), outils `rediger`/`progres`.
+- `hooks/register.tsx` : point d'entrée ; outils `rediger`/`progres`/géographie, veilleur de la carte, `session.start`/`session.attach`, puis appel des modules ci-dessous.
+- `hooks/etat.ts` : dossiers de la session, lecture du miroir `state.json` (`load`, `compute`), paliers (`milestone`).
+- `hooks/enchainement.ts` : étapes (`STEPS`), `promptFor`, `lancer`, suggestions, `nextStep()` (Évalué+In progress → postuler, CV prêt → remplir, Candidaté sans contact noté → contacter, Entretien → prep), gestionnaires `turn.complete` et `command.run`.
+- `hooks/panneau.tsx` : rendu du panneau Pipeline.
+- Règles du validateur : une fonction qui reçoit `$` et sert dans un autre fichier est une déclaration `function` (pas une fonction fléchée) ; chaque fichier déclare lui-même les atomes qu'il lit ou écrit (même clé = même état) ; un seul gestionnaire `prompt.submit`.
 - `hooks/garde.ts` : garde-fou des envois (accord du chat `armerAccord`, confirmation par action, plafond d'envois, sous-agents de lecture), appelé par `register.tsx`.
 - `hooks/enveloppes.ts` : SVG des enveloppes. `types/index.d.ts` : contrat `$.state`.
 - `skills/pipeline-emploi/SKILL.md` (règles) et `etapes/*.md` (une par commande). `agents/*.md` : sous-agents.

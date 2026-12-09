@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { nextStep, transitions } from './register'
+import { nextStep, transitions } from './enchainement'
 
 const card = (stage: string, status: string | null = null) => ({ id: '86', company: 'Exemple SA', role: 'Chef de projet', stage, score: 64, verdict: null, next: null, status })
 const snap = (cards: ReturnType<typeof card>[], isLoaded = true) => ({ isLoaded, error: null, syncedAt: null, cards, late: [], today: [], itw48: [], pending: [], archived: {} })
@@ -23,7 +23,7 @@ test('enchaînement seulement sur un changement d’état', () => {
 })
 
 import { isArmed } from './garde'
-import { decodeSuggestion, encodeSuggestion, promptFor } from './register'
+import { decodeSuggestion, encodeSuggestion, promptFor } from './enchainement'
 
 test('prompt : règles + un seul fichier d’étape', () => {
   const p = promptFor('postuler', '146')
