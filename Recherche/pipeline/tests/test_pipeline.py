@@ -610,6 +610,32 @@ class ContratsTest(unittest.TestCase):
         self.assertEqual(len(r['added']), 1)
         self.assertEqual(len(r['format_invalide']), 2)
 
+    def test_brief_evaluation(self):
+        self.m.CRIT = {**self.CRIT, 'eliminatoires': ['Visa requis'], 'prospection': {'gros': 'x' * 5000}}
+        self.m._yaml = lambda path=None: self.m.CRIT
+        b = quiet(self.m.brief, '3', 'evaluation')
+        self.assertEqual(b['offre']['company'], 'C')
+        self.assertEqual(b['criteres']['adequation_parcours'], {'libelle': None, 'calcule_par_score': True})
+        self.assertNotIn('poids', b['criteres']['secteur'])
+        self.assertNotIn('prospection', b)                     # seulement ce qui sert à l'évaluation
+        self.assertEqual(b['eliminatoires'], ['Visa requis'])
+        self.assertFalse(b['offre_md_existe'])
+        with self.assertRaises(SystemExit):
+            quiet(self.m.brief, '99', 'evaluation')
+        with self.assertRaises(SystemExit):
+            quiet(self.m.brief, '3', 'inconnue')
+
+    def test_brief_cv(self):
+        with self.assertRaises(SystemExit):                    # pas encore de matrice
+            quiet(self.m.brief, '3', 'cv')
+        self.ecrire('matrice.json', [
+            {'exigence': 'A', 'citation': 'a', 'priorite': 'must', 'preuve': 'p', 'couverture': 1, 'mot_cle_ATS': 'a'},
+            {'exigence': 'B', 'citation': 'b', 'priorite': 'nice', 'preuve': '', 'couverture': 0.5, 'mot_cle_ATS': 'b'}])
+        b = quiet(self.m.brief, '3', 'cv')
+        self.assertEqual(b['must_resume'], ['A'])
+        self.assertEqual(b['ecarts_story_bank'], ['B'])
+        self.assertNotIn('citation', b['exigences'][0])
+
     def test_conflit_d_ecriture_message_clair(self):
         def concurrent():
             st = self.m.load_state()
@@ -652,7 +678,13 @@ class GardeTest(unittest.TestCase):
                     'py -3 Recherche/pipeline/scripts/pipeline.py sync; rm Recherche/pipeline/pipeline.db',
                     'cp x.db Recherche/pipeline/pipeline.db  # pipeline.py',
                     'cd Recherche/pipeline && sqlite3 autre.db ".tables"', 'ls | xargs sqlite3',
-                    'C:/outils/sqlite3.exe base.db'):
+                    'C:/outils/sqlite3.exe base.db',
+                    # redirection neutre ou motif de recherche ne couvrent pas une vraie écriture
+                    'ls 2>/dev/null > Recherche/pipeline/state.json',
+                    'rm Recherche/pipeline/state.json 2>/dev/null',
+                    'grep -l "x" a.txt | sqlite3 Recherche/pipeline/pipeline.db',
+                    'grep "x" Recherche/pipeline/state.json > Recherche/pipeline/state.json',
+                    'powershell -Command "sqlite3 Recherche/pipeline/pipeline.db .dump"'):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.bash(cmd), 2)
 
@@ -660,7 +692,13 @@ class GardeTest(unittest.TestCase):
         for cmd in ('py -3 Recherche/pipeline/scripts/pipeline.py sync',
                     'py -3 Recherche/pipeline/scripts/pipeline.py restore pipeline_20261201.db',
                     'ls -la Recherche/pipeline/pipeline.db', 'git status', 'py -3 Recherche/pipeline/tests/run.py',
-                    'grep -rn sqlite3 Recherche/pipeline/scripts'):
+                    'grep -rn sqlite3 Recherche/pipeline/scripts',
+                    # fausses alertes du 09/12/2026
+                    'ls -la Recherche/pipeline/state.json Recherche/pipeline/pipeline.db 2>/dev/null',
+                    'grep -c "" Recherche/pipeline/state.json 2>&1',
+                    'grep -rn "db\\.\\(save\\|load\\)\\|import db\\|sqlite3" Recherche/pipeline/scripts',
+                    "rg -n 'x|sqlite3' Recherche/pipeline/scripts",
+                    'Get-Item Recherche/pipeline/pipeline.db 2>$null'):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.bash(cmd), 0)
 

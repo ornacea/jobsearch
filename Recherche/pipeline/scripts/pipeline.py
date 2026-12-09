@@ -27,6 +27,7 @@ Usage (depuis le dossier Recherche) :
   python3 pipeline/scripts/pipeline.py check <docx|md> [source.docx ...] [--offre offre.md]  controle qualite (chiffres hors sources ; l'offre n'est pas une source)
   python3 pipeline/scripts/pipeline.py validate <fichier.json> [type]  contrat d'un fichier d'echange (pipeline/schemas/ ;
                                      type deduit du nom : evaluation, matrice, set, prospection, reponses), lecture seule
+  python3 pipeline/scripts/pipeline.py brief <id> <evaluation|cv>   contexte compact d'un sous-agent (JSON), lecture seule
   python3 pipeline/scripts/pipeline.py check-criteres     criteres.yaml lisible (YAML valide), lecture seule
   python3 pipeline/scripts/pipeline.py check-data         coherence de la base (etapes, statuts, dates, numeros, miroir), lecture seule
   python3 pipeline/scripts/pipeline.py restore [<copie.db>]  sans argument : liste les copies ; avec : remet la copie (base actuelle sauvee)
@@ -662,6 +663,62 @@ def validate(path, kind=None):
     err, warn = controle(kind, _lire_echange(path))
     _print({'fichier': path, 'type': kind, 'ok': not err, 'erreurs': err[:30], 'avertissements': warn})
     sys.exit(1 if err else 0)
+
+
+# ---------- brief : contexte compact d'un sous-agent (au lieu de criteres.yaml et des fichiers d'etape entiers) ----------
+OFFRE_BRIEF = ('company', 'role', 'location', 'country', 'language', 'link', 'job_ref', 'applicants', 'salary', 'source',
+               'posted', 'stage', 'status', 'score', 'verdict', 'folder')
+MATRICE_REGLES = [
+    '8 à 15 exigences, must d’abord ; priorite = must (exigé, « required », « impératif ») ou nice',
+    'citation = mots exacts de l’offre ; preuve = faits du seul profil (chiffres tels quels) ; source = career_profile',
+    'couverture : 1 preuve chiffrée, 0,5 partielle ou indirecte, 0 rien (écart assumé, jamais comblé)',
+    'mot_cle_ATS = terme de l’offre, variantes séparées par « | »',
+]
+
+
+def brief(oid, etape):
+    """Contexte d'un sous-agent en un JSON compact : evaluation (evaluateur) ou cv (redacteur-cv)."""
+    st = load_state()
+    o = st['offers'].get(oid)
+    if o is None:
+        raise SystemExit(f'Offre #{oid} inconnue : l’ajouter d’abord (add-prospects).')
+    offre = {k: o[k] for k in OFFRE_BRIEF if o.get(k) not in (None, '')}
+    rel = f'pipeline/drafts/{oid}'
+    py = 'py -3 pipeline/scripts/pipeline.py' if os.name == 'nt' else 'python3 pipeline/scripts/pipeline.py'
+    if etape == 'evaluation':
+        crit = _yaml() or {}
+        criteres = {}
+        for k, c in (crit.get('criteres') or {}).items():
+            c = c or {}
+            if k in CALCULES:
+                criteres[k] = {'libelle': c.get('libelle'), 'calcule_par_score': True}
+                continue
+            criteres[k] = {x: c[x] for x in ('libelle', 'regle', 'visa', 'bareme', 'exemples') if c.get(x) not in (None, '', [], {})}
+        out = {'id': oid, 'offre': offre, 'offre_md_existe': os.path.exists(os.path.join(PIPE, 'drafts', oid, 'offre.md')),
+               'profil': '../CV/career_profile.md', 'criteres': criteres,
+               'eliminatoires': crit.get('eliminatoires') or [], 'bonus': crit.get('bonus') or {},
+               'matrice': MATRICE_REGLES,
+               'ecrire': [f'{rel}/offre.md', f'{rel}/evaluation.json', f'{rel}/matrice.json'],
+               'formats': 'pipeline/schemas/evaluation.schema.json, matrice.schema.json',
+               'controle': [f'{py} validate {rel}/evaluation.json', f'{py} validate {rel}/matrice.json']}
+    elif etape == 'cv':
+        mp = os.path.join(PIPE, 'drafts', oid, 'matrice.json')
+        if not os.path.exists(mp):
+            raise SystemExit(f'Matrice absente : {rel}/matrice.json (étape Évaluation).')
+        rows = _lire_echange(mp)
+        exiger('matrice', rows, mp)
+        nom = str(USER.get('nom_famille') or 'NOM').upper()
+        out = {'id': oid, 'offre': offre, 'langue': o.get('language'),
+               'exigences': [{k: r.get(k) for k in ('exigence', 'priorite', 'couverture', 'preuve', 'mot_cle_ATS')} for r in rows],
+               'must_resume': [r.get('exigence') for r in rows if r.get('priorite') == 'must'][:3],
+               'ecarts_story_bank': [r.get('exigence') for r in rows if float(r.get('couverture') or 0) < 1],
+               'fichiers': {'matrice': f'Recherche/{rel}/matrice.json', 'offre': f'Recherche/{rel}/offre.md',
+                            'changements': f'Recherche/{rel}/changements.md',
+                            'nommage': f'{nom}_<Entreprise>_<Poste>_<FR|EN>[_Lettre|_Cover_Letter]'},
+               'controle_ats': f'{py.split(" pipeline/")[0]} Recherche/pipeline/scripts/pipeline.py ats {oid} <cv.docx>'}
+    else:
+        raise SystemExit(f'Étape inconnue pour brief : {etape} (evaluation ou cv).')
+    print(json.dumps(out, ensure_ascii=False, separators=(',', ':'), default=str))
 
 
 LAST_INVALID = []
@@ -1789,7 +1846,7 @@ def find(terms):
 
 
 def main(a):
-    if len(a) > 1 and a[0] in ('show', 'set', 'score', 'applied', 'done', 'ats'):
+    if len(a) > 1 and a[0] in ('show', 'set', 'score', 'applied', 'done', 'ats', 'brief'):
         a = [a[0], resolve_id(a[1])] + a[2:]
     try:  # console Windows en cp1252 : sortie en UTF-8 pour ne pas planter sur un caractere rare
         sys.stdout.reconfigure(encoding='utf-8')
@@ -1822,6 +1879,7 @@ def main(a):
         'migrate': migrate,
         'check-data': check_data,
         'validate': lambda: validate(a[1], arg(2)),
+        'brief': lambda: brief(a[1], a[2]),
         'check-criteres': lambda: _print({'ok': True, 'cles': sorted(_yaml() or {})}),  # YAML lisible (sans py -c)
         'restore': lambda: restore(arg(1)),
         'find': lambda: find(a[1:]),

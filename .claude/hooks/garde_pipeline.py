@@ -7,7 +7,8 @@ l'utilisateur (la géographie passe par `pipeline.py geo-apply`).
 Bash/PowerShell : sqlite3 lancé comme programme refusé partout dans la commande ; `py -c` / `py -` qui citent la base ou les critères refusés ; motif
 (* ? [) qui désigne un fichier protégé refusé ; une commande qui cite un fichier protégé ne passe que si elle
 commence par un script autorisé (pipeline.py, git, tests…) sans aucun métacaractère (; & | # ` $( > < saut de ligne),
-ou si elle n'a aucun geste d'écriture (lecture : ls, stat…).
+ou si elle n'a aucun geste d'écriture (lecture : ls, stat…). Ne comptent pas comme écriture : les redirections
+neutres (2>/dev/null, 2>&1, 2>$null) et le motif cité d'un grep/rg/findstr/Select-String (« grep "a\\|sqlite3" »).
 
 Passe de veille sans surveillance (variable PIPELINE_VEILLE_AUTO=1, posée par scripts/veille_auto.ps1) :
 - Write/Edit seulement sous Recherche/Veille/ et Recherche/pipeline/drafts/ ;
@@ -76,6 +77,16 @@ PY_CODE = re.compile(r'(?:^|[\s(])' + PY + r'(?:\s+-[A-Za-z]+)*\s+(?:-c\b|-\s*$|
 SQLITE = re.compile(r'(?:^|[;&|(`{]|\$\(|\b(?:xargs|exec|env|nohup|time|start|call|/c|-Command)\s+)\s*["\']?'
                     r'(?:[^\s"\';&|]*[\\/])?sqlite3(?:\.exe)?\b', re.IGNORECASE | re.MULTILINE)
 SENSIBLE = re.compile(r'pipeline|\.db\b|sqlite|criteres|cibles|state\.json|tracker|\.xlsx', re.IGNORECASE)
+# Redirections sans écriture de fichier : erreurs ou sortie jetées (2>/dev/null, 2>&1, 2>$null, > NUL…)
+REDIR_NEUTRE = re.compile(r'(?:\d|\*)?>\s*(?:/dev/null\b|\$null\b|nul\b)|\d>&\d', re.IGNORECASE)
+# Motif cité d'un outil de recherche (grep "a\|sqlite3") : du texte cherché, pas une commande
+RECHERCHE = re.compile(r'''(\b(?:[ef]?grep|rg|findstr|Select-String)(?:\s+(?:-{1,2}[\w-]+(?:=\S+)?|-Pattern))*\s+)("[^"]*"|'[^']*')''',
+                       re.IGNORECASE)
+
+
+def sans_bruit(cmd):
+    """Commande sans les motifs cités des outils de recherche ni les redirections neutres, pour les tests d'écriture."""
+    return REDIR_NEUTRE.sub(' ', RECHERCHE.sub(r'\1""', cmd))
 
 
 def refuser(cible):
@@ -197,7 +208,8 @@ def main():
                      'toute autre modification seulement sur accord explicite de l\'utilisateur.')
     elif outil in ('Bash', 'PowerShell'):
         cmd = entree.get('command') or ''
-        if SQLITE.search(cmd):
+        net = sans_bruit(cmd)
+        if SQLITE.search(net):
             refus('sqlite3 interdit : la base se lit et se modifie par pipeline.py (show, find, set…).')
         if PY_CODE.search(cmd) and SENSIBLE.search(cmd):
             refus('code Python en ligne (-c ou -) qui touche au pipeline, à la base ou aux critères : '
@@ -210,8 +222,8 @@ def main():
             return
         if SURES.match(cmd) and not META.search(cmd):
             return
-        # « pipeline.db » cité seulement pour le lire (ls, stat…) sans geste d'écriture : laisser passer
-        if ECRITURE.search(cmd):
+        # « pipeline.db » cité seulement pour le lire (ls, stat, grep, 2>/dev/null…) sans geste d'écriture : laisser passer
+        if ECRITURE.search(net):
             refuser(cites[0])
 
 
