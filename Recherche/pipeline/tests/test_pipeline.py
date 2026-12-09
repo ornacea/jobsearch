@@ -29,10 +29,34 @@ sys.path.insert(0, os.path.join(PIPE, 'scripts'))
 import db  # noqa: E402
 
 
+class Facade:
+    """pipeline.py et son paquet emploi/ vus comme un seul module : lecture dans le premier module qui a le nom,
+    écriture (chemins, fonctions remplacées) dans le module qui le définit, ou dans commun pour un nom nouveau."""
+
+    def __init__(self, cli, mods):
+        object.__setattr__(self, '_mods', (cli, *mods))
+
+    def __getattr__(self, nom):
+        for m in self._mods:
+            if nom in vars(m):
+                return vars(m)[nom]
+        raise AttributeError(nom)
+
+    def __setattr__(self, nom, val):
+        cible = next((m for m in self._mods[1:] if nom in vars(m)), None)
+        if cible is None:
+            object.__setattr__(self, nom, val)
+        else:
+            setattr(cible, nom, val)
+
+
 def load_module(tmp):
+    for k in [k for k in sys.modules if k == 'emploi' or k.startswith('emploi.')]:
+        del sys.modules[k]  # paquet neuf à chaque test : aucun remplacement ne fuit d'un test à l'autre
     spec = importlib.util.spec_from_file_location('pipeline_t', os.path.join(PIPE, 'scripts', 'pipeline.py'))
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    m = Facade(cli, sys.modules['emploi'].MODULES)
     m.PIPE = tmp
     m.DB = os.path.join(tmp, 'pipeline.db')
     m.STATE = os.path.join(tmp, 'state.json')

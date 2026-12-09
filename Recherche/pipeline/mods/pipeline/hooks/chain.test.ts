@@ -22,7 +22,8 @@ test('enchaînement seulement sur un changement d’état', () => {
   expect(transitions(snap([card('Évalué', 'In progress')]), snap([card('CV prêt')]))[0]?.stage).toBe('CV prêt')
 })
 
-import { decodeSuggestion, encodeSuggestion, isArmed, promptFor } from './register'
+import { isArmed } from './garde'
+import { decodeSuggestion, encodeSuggestion, promptFor } from './register'
 
 test('prompt : règles + un seul fichier d’étape', () => {
   const p = promptFor('postuler', '146')

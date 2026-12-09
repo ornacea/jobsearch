@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { isYes, yesCount } from './register'
+import { isYes, yesCount } from './garde'
 
 test('accord court reconnu, négation refusée', () => {
   for (const t of ['Oui', 'oui, une fois', 'OK', 'Oui, envoie', 'Oui, les deux', 'vas-y', 'Envoie', 'Retente pour Alex et Sam', 'Oui, commite'])
@@ -44,7 +44,7 @@ test("« GO » ou un chiffre sans rapport n'arment pas d'envoi", () => {
   expect(yesCount('Oui, 3 envois')).toBe(3)
 })
 
-import { fromUser } from './register'
+import { fromUser } from './garde'
 test("seul un message de l'utilisateur arme un accord", () => {
   for (const k of ['composer', 'bridge', 'sdk']) expect(fromUser({ kind: k })).toBe(true)
   for (const k of ['task-notification', 'peer', 'peer-send-message', 'plugin', 'channel', 'unclassified', 'auto-continuation'])

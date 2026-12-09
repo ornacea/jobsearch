@@ -8,7 +8,8 @@ description: "Modifie le mod « pipeline » de l'utilisateur (panneau kanban, co
 Source unique : `Recherche/pipeline/mods/pipeline` (dépôt git `recherche-emploi` à la racine). Installé comme `pipeline@recherche-emploi-local` (portée projet) ; Claude exécute une **copie en cache** : éditer la source ne suffit pas.
 
 ## Où est quoi
-- `hooks/register.tsx` : panneau (`compute`, rendu), `nextStep()` (enchaînement : Évalué+In progress → postuler, CV prêt → remplir, Candidaté sans contact noté → contacter, Entretien → prep), commandes (`COMMANDS`), outils `rediger`/`progres`, garde-fou d'envoi.
+- `hooks/register.tsx` : panneau (`compute`, rendu), `nextStep()` (enchaînement : Évalué+In progress → postuler, CV prêt → remplir, Candidaté sans contact noté → contacter, Entretien → prep), commandes (`COMMANDS`), outils `rediger`/`progres`.
+- `hooks/garde.ts` : garde-fou des envois (accord du chat `armerAccord`, confirmation par action, plafond d'envois, sous-agents de lecture), appelé par `register.tsx`.
 - `hooks/enveloppes.ts` : SVG des enveloppes. `types/index.d.ts` : contrat `$.state`.
 - `skills/pipeline-emploi/SKILL.md` (règles) et `etapes/*.md` (une par commande). `agents/*.md` : sous-agents.
 - `hooks/*.test.ts(x)` : tests du mod ; `pipeline/tests/test_pipeline.py` : tests de pipeline.py.
