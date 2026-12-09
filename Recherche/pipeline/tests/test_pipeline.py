@@ -97,6 +97,54 @@ class DbTest(unittest.TestCase):
         self.assertNotIn('notes', o['1'])
         self.assertEqual(o['2']['followups'], [])
 
+    def test_ecrivains_concurrents_offres_differentes(self):
+        db.save(self.p, sample())
+        a, b = db.load(self.p), db.load(self.p)        # deux processus lisent le même état
+        a['offers']['3']['stage'] = 'CV prêt'
+        a['log'].append('a1')
+        b['offers']['4']['stage'] = 'Écartée'
+        b['offers']['5'] = {'id': '5', 'company': 'E', 'stage': 'Prospect'}
+        b['log'].append('b1')
+        b['max_no'] = 5
+        db.save(self.p, a)
+        db.save(self.p, b)                               # n'efface plus le changement de a
+        o = db.load(self.p)
+        self.assertEqual(o['offers']['3']['stage'], 'CV prêt')
+        self.assertEqual(o['offers']['4']['stage'], 'Écartée')
+        self.assertIn('5', o['offers'])
+        self.assertEqual(o['log'][-2:], ['a1', 'b1'])
+        self.assertEqual(o['max_no'], 5)
+        self.assertEqual(b['offers']['3']['stage'], 'CV prêt')  # état de l'appelant mis à jour (miroir juste)
+
+    def test_ecrivains_concurrents_meme_offre(self):
+        db.save(self.p, sample())
+        a, b = db.load(self.p), db.load(self.p)
+        a['offers']['3']['score'] = 70
+        b['offers']['3']['score'] = 90
+        db.save(self.p, a)
+        with self.assertRaises(db.Conflit):
+            db.save(self.p, b)
+        self.assertEqual(db.load(self.p)['offers']['3']['score'], 70)  # rien d'écrit par b
+
+    def test_sauvegardes_successives_du_meme_etat(self):
+        db.save(self.p, sample())
+        a, b = db.load(self.p), db.load(self.p)
+        b['offers']['4']['notes'] = 'x'
+        db.save(self.p, b)
+        a['offers']['3']['notes'] = 'y'
+        db.save(self.p, a)
+        a['offers']['3']['notes'] = 'z'                 # 2e sauvegarde de a : photo mise à jour, pas de conflit
+        db.save(self.p, a)
+        o = db.load(self.p)['offers']
+        self.assertEqual((o['3']['notes'], o['4']['notes']), ('z', 'x'))
+
+    def test_restauration_ecrase(self):
+        db.save(self.p, sample())
+        autre = os.path.join(self.tmp, 'copie.db')
+        db.save(autre, {**sample(), 'offers': {'9': {'id': '9', 'stage': 'Prospect'}}})
+        db.save(self.p, db.load(autre))                  # état lu ailleurs : écrasement complet
+        self.assertEqual(list(db.load(self.p)['offers']), ['9'])
+
     @unittest.skipUnless(os.path.exists(REAL_DB), 'pas de base réelle sur ce poste')
     def test_base_reelle(self):
         shutil.copy2(REAL_DB, self.p)
@@ -140,6 +188,15 @@ class PipelineTest(unittest.TestCase):
         self.m.save_state(sample())
         quiet(self.m.set_fields, '2', ['next_action=Relancer X'])
         self.assertEqual(self.m.load_state()['offers']['2']['next_action'], 'Relancer X')
+
+    def test_offre_retablie_revient_dans_le_tracker(self):
+        st = sample()
+        st['offers']['4'].update({'stage': 'Écartée', 'status': 'Discarded', 'no_tracker': True})
+        self.m.save_state(st)
+        quiet(self.m.set_fields, '4', ['next_action=x'])  # toujours écartée : reste hors tracker
+        self.assertTrue(self.m.load_state()['offers']['4'].get('no_tracker'))
+        quiet(self.m.set_fields, '4', ['stage="Entretien"', 'status="Interview"'])
+        self.assertFalse(self.m.load_state()['offers']['4'].get('no_tracker'))
 
     def test_find(self):
         st = sample()
@@ -480,6 +537,94 @@ GARDE = os.path.join(os.path.dirname(ROOT), '.claude', 'hooks', 'garde_pipeline.
 
 
 @unittest.skipUnless(os.path.exists(GARDE), 'garde-fou absent')
+class ContratsTest(unittest.TestCase):
+    """Fichiers échangés entre sous-agents et pipeline.py : contrat de pipeline/schemas/, refusé avant toute écriture."""
+    CRIT = {'criteres': {'secteur': {'poids': 2, 'bareme': {0: 'x', 0.5: 'y', 1: 'z'}}, 'adequation_parcours': {'poids': 1}},
+            'seuils': {'go': 76, 'a_discuter': 70}}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.m = load_module(self.tmp)
+        self.m._yaml = lambda path=None: self.CRIT
+        self.m.save_state(sample())
+        self.d = os.path.join(self.tmp, 'drafts', '3')
+        os.makedirs(self.d)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def ecrire(self, nom, data):
+        p = os.path.join(self.d, nom)
+        with open(p, 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+        return p
+
+    def ev(self, **k):
+        return {'criteres': {'secteur': {'note': 1, 'preuve': 'a'}, 'adequation_parcours': {'note': 0.5, 'preuve': 'b'}},
+                'eliminatoires': [], **k}
+
+    def test_score_refuse_un_format_invalide_sans_rien_ecrire(self):
+        for bad in ({'secteur': {'note': 1, 'preuve': 'a'}},                                   # ancien format sans enveloppe
+                    {'criteres': {'secteur': {'note': 1.5, 'preuve': 'a'}}, 'eliminatoires': []},  # note > 1, critère manquant
+                    self.ev(salaire={'publie': 'non', 'devise': 'euros', 'base': 'fixe'})):
+            p = self.ecrire('evaluation.json', bad)
+            with self.subTest(bad=bad), self.assertRaises(SystemExit):
+                quiet(self.m.score, '3', p)
+            self.assertEqual(self.m.load_state()['offers']['3']['score'], 80)  # inchangé
+
+    def test_score_accepte_un_format_valide(self):
+        p = self.ecrire('evaluation.json', self.ev(salaire={'publie': False, 'min': 90, 'max': 110, 'devise': 'EUR',
+                                                           'base': 'fixe brut annuel', 'confiance': 'faible', 'sources': []}))
+        self.assertEqual(quiet(self.m.score, '3', p)['score'], 83)
+
+    def test_matrice_invalide_refusee_par_score(self):
+        self.ecrire('matrice.json', [{'exigence': 'x', 'priorite': 'indispensable', 'couverture': 0.7}])
+        with self.assertRaises(SystemExit) as e:
+            quiet(self.m.score, '3', self.ecrire('evaluation.json', self.ev()))
+        self.assertIn('matrice', str(e.exception))
+
+    def test_validate(self):
+        p = self.ecrire('evaluation.json', self.ev(criteres={'secteur': {'note': 0.7, 'preuve': 'a'}, 'adequation_parcours':
+                                                           {'note': 0.5, 'preuve': 'b'}, 'inconnu': {'note': 1, 'preuve': 'c'}}))
+        with self.assertRaises(SystemExit) as e:
+            quiet(self.m.validate, p)
+        self.assertEqual(e.exception.code, 0)
+        err, warn = self.m.controle('evaluation', lire_json(p))
+        self.assertEqual(err, [])
+        self.assertEqual(len(warn), 2)  # clé inconnue + note hors palier
+        p = self.ecrire('_reponses_2026-12-09.json', [{'thread': 't', 'type': 'ghost'}])
+        with self.assertRaises(SystemExit) as e:
+            quiet(self.m.validate, p)
+        self.assertEqual(e.exception.code, 1)
+
+    def test_reponses_invalides_refusees(self):
+        p = self.ecrire('_reponses_2026-12-09.json', [{'thread': 't9', 'id': '2', 'company': 'B', 'type': 'invitation'}])
+        with self.assertRaises(SystemExit):
+            quiet(self.m.reponses, p)
+        self.assertNotIn('t9', [r['thread'] for r in self.m.load_state().get('responses', [])])
+
+    def test_prospects_invalides_ecartes_et_signales(self):
+        self.m.prefilter_rules = dict
+        p = self.ecrire('_prospection_2026-12-09.json', [{'company': 'E', 'role': 'Directeur'}, {'company': '', 'role': 'X'}, 'texte'])
+        r = quiet(self.m.add_prospects, p, False)
+        self.assertEqual(len(r['added']), 1)
+        self.assertEqual(len(r['format_invalide']), 2)
+
+    def test_conflit_d_ecriture_message_clair(self):
+        def concurrent():
+            st = self.m.load_state()
+            autre = self.m.load_state()
+            autre['offers']['3']['notes'] = 'autre processus'
+            self.m.save_state(autre)
+            st['offers']['3']['notes'] = 'moi'
+            self.m.save_state(st)
+        self.m.find = lambda terms: concurrent()
+        with self.assertRaises(SystemExit) as e:
+            self.m.main(['find', 'x'])
+        self.assertIn('Conflit', str(e.exception))
+        self.assertEqual(self.m.load_state()['offers']['3']['notes'], 'autre processus')
+
+
 class GardeTest(unittest.TestCase):
     """Hook .claude/hooks/garde_pipeline.py : contournements de la revue de sécurité de la 0.9.1."""
 

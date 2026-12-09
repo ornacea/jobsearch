@@ -25,6 +25,8 @@ Usage (depuis le dossier Recherche) :
   python3 pipeline/scripts/pipeline.py reponses <fichier.json>  reponses classees -> decisions en attente
   python3 pipeline/scripts/pipeline.py reponse-ok <thread>      decision prise sur une reponse
   python3 pipeline/scripts/pipeline.py check <docx|md> [source.docx ...] [--offre offre.md]  controle qualite (chiffres hors sources ; l'offre n'est pas une source)
+  python3 pipeline/scripts/pipeline.py validate <fichier.json> [type]  contrat d'un fichier d'echange (pipeline/schemas/ ;
+                                     type deduit du nom : evaluation, matrice, set, prospection, reponses), lecture seule
   python3 pipeline/scripts/pipeline.py check-criteres     criteres.yaml lisible (YAML valide), lecture seule
   python3 pipeline/scripts/pipeline.py check-data         coherence de la base (etapes, statuts, dates, numeros, miroir), lecture seule
   python3 pipeline/scripts/pipeline.py restore [<copie.db>]  sans argument : liste les copies ; avec : remet la copie (base actuelle sauvee)
@@ -53,6 +55,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # db.py et geo.py, voisins de ce script
 import db  # noqa: E402
 import pays  # noqa: E402
+import schemas  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))  # dossier Recherche
 PIPE = os.path.join(ROOT, 'pipeline')
@@ -582,12 +585,95 @@ def known_keys(st, use_seen=True):
 LAST_DUPS = []
 
 
+# ---------- contrats des fichiers d'echange (pipeline/schemas/) ----------
+CALCULES = {'adequation_parcours', 'concurrence'}  # criteres recalcules par score : leur note d'agent est remplacee
+
+
+def _lire_echange(path):
+    """JSON d'un fichier d'echange, ou SystemExit lisible (fichier absent, JSON casse)."""
+    if not os.path.exists(path):
+        raise SystemExit(f'Fichier introuvable : {path}')
+    try:
+        return _read_json(path, encoding='utf-8-sig')
+    except ValueError as e:
+        raise SystemExit(f'{path} : JSON illisible ({e}).') from None
+
+
+def controle(kind, data):
+    """(erreurs, avertissements) : schema du type + controles croises (criteres.yaml, cles reservees)."""
+    err, warn = schemas.erreurs(kind, data), []
+    if kind == 'evaluation' and isinstance(data, dict) and isinstance(data.get('criteres'), dict):
+        crit = (_yaml() or {}).get('criteres') or {}
+        notes = data['criteres']
+        manq = [k for k in crit if k not in notes]
+        if manq:
+            err.append(f'$.criteres : critère(s) de criteres.yaml manquant(s) : {", ".join(manq)}')
+        inconnus = [k for k in notes if k not in crit]
+        if inconnus:
+            warn.append(f'$.criteres : clé(s) absente(s) de criteres.yaml, ignorée(s) par score : {", ".join(inconnus)}')
+        for k, c in crit.items():
+            n = (notes.get(k) or {}).get('note') if isinstance(notes.get(k), dict) else None
+            paliers = [float(x) for x in (c or {}).get('bareme') or {}]
+            if k not in CALCULES and paliers and isinstance(n, (int, float)) and not any(abs(n - p) < 1e-9 for p in paliers):
+                warn.append(f'$.criteres.{k}.note : {n} hors palier du barème {sorted(paliers)}')
+        s = data.get('salaire')
+        if isinstance(s, dict) and s.get('min') is None and s.get('max') is None:
+            warn.append('$.salaire : ni min ni max (estimation attendue si non publié)')
+    if kind == 'matrice' and isinstance(data, list):
+        if not 8 <= len(data) <= 15:
+            warn.append(f'$ : {len(data)} exigences (8 à 15 attendues)')
+        prio = [r.get('priorite') for r in data if isinstance(r, dict)]
+        if 'nice' in prio and 'must' in prio[prio.index('nice'):]:
+            warn.append('$ : un « must » suit un « nice » (must d’abord)')
+    if kind == 'set' and isinstance(data, dict):
+        res = sorted(k for k in data if k in SCRIPT_KEYS)
+        if res:
+            err.append(f'$ : clé(s) fixée(s) par les scripts, refusée(s) : {", ".join(res)}')
+    return err, warn
+
+
+def exiger(kind, data, path):
+    """Arrete la commande, sans rien ecrire, si le fichier ne respecte pas son contrat."""
+    err, _ = controle(kind, data)
+    if err:
+        raise SystemExit(f'{path} ne respecte pas le format {kind} (pipeline/schemas/{kind}.schema.json) :\n- '
+                         + '\n- '.join(err[:15]) + ('\n- …' if len(err) > 15 else '')
+                         + f'\nCorriger le fichier puis relancer (contrôle : pipeline.py validate {path}).')
+
+
+def elements_valides(kind, items):
+    """Fichier-liste (prospection, reponses) : (elements conformes, motifs des elements ecartes)."""
+    if not isinstance(items, list):
+        raise SystemExit(f'Liste JSON attendue (format {kind}), reçu : {type(items).__name__}.')
+    ok, ko = [], []
+    for i, x in enumerate(items):
+        e = schemas.erreurs_element(kind, x, i)
+        if e:
+            ko.append('; '.join(e[:3]))
+        else:
+            ok.append(x)
+    return ok, ko
+
+
+def validate(path, kind=None):
+    kind = kind or schemas.kind_de(path)
+    if not kind:
+        raise SystemExit(f'Type introuvable pour {path} : le préciser ({", ".join(schemas.KINDS)}).')
+    err, warn = controle(kind, _lire_echange(path))
+    _print({'fichier': path, 'type': kind, 'ok': not err, 'erreurs': err[:30], 'avertissements': warn})
+    sys.exit(1 if err else 0)
+
+
+LAST_INVALID = []
+
+
 def dedupe(path, quiet=False, use_seen=True):
+    global LAST_INVALID
     st = load_state()
-    cands = _read_json(path)
-    if not isinstance(cands, list):
-        raise SystemExit(f'{path} : liste JSON de candidats attendue.')
-    cands = [{_sans_surrogates(str(k)): _scalaire(v) for k, v in c.items()} for c in cands if isinstance(c, dict)]
+    cands = _lire_echange(path)
+    if isinstance(cands, list):  # valeurs ramenées à des scalaires d'abord (un objet ferait échouer sync), puis contrat
+        cands = [{_sans_surrogates(str(k)): _scalaire(v) for k, v in c.items()} if isinstance(c, dict) else c for c in cands]
+    cands, LAST_INVALID = elements_valides('prospection', cands)
     refs, pairs = known_keys(st, use_seen)
     known = {oid: (employer(o.get('company')), city(o.get('location')), role_tokens(o.get('role'))) for oid, o in st['offers'].items()}
     new, dup = [], []
@@ -610,7 +696,7 @@ def dedupe(path, quiet=False, use_seen=True):
     if not quiet:
         _print({'new': new, 'duplicates': [f"{d.get('company')} - {d.get('role')}"
                                            + (f" (doublon probable de #{d['doublon_de']})" if d.get('doublon_de') else '')
-                                           for d in dup]})
+                                           for d in dup], **({'format_invalide': LAST_INVALID} if LAST_INVALID else {})})
     return new
 
 
@@ -692,7 +778,9 @@ def prefilter_rules():
 
 def prefiltre(path):
     rules = prefilter_rules()
-    cands = _read_json(path)
+    cands, invalides = elements_valides('prospection', _lire_echange(path))
+    if invalides:
+        _print({'format_invalide': invalides})
     kept, rejected = [], []
     for c in cands:
         r = prefilter_reason(c, rules)
@@ -730,7 +818,7 @@ def add_prospects(path, use_seen=True):
     _print({'added': ids, 'prefiltre_ecartees': out,
             'doublons': [f"{d.get('company')} - {d.get('role')}"
                          + (f" : doublon probable de #{d['doublon_de']}" if d.get('doublon_de') else ' : deja connue')
-                         for d in LAST_DUPS]})
+                         for d in LAST_DUPS], **({'format_invalide': LAST_INVALID} if LAST_INVALID else {})})
 
 
 # ---------- ATS : couverture des mots-cles de la matrice d'exigences ----------
@@ -739,7 +827,8 @@ def ats(oid, path):
     mp = os.path.join(PIPE, 'drafts', oid, 'matrice.json')
     if not os.path.exists(mp):
         raise SystemExit(f'Matrice absente : {mp} (produite a l\'etape Evaluation).')
-    rows = _read_json(mp)
+    rows = _lire_echange(mp)
+    exiger('matrice', rows, mp)
     text = doc_text(path)
     found, missing = [], []
     for r in rows:
@@ -763,7 +852,8 @@ def adequation_matrice(oid, conf):
     if not os.path.exists(mp):
         return None
     pond = conf.get('ponderation') or {'must': 3, 'nice': 1}
-    rows = _read_json(mp)
+    rows = _lire_echange(mp)
+    exiger('matrice', rows, mp)
     num = den = 0.0
     cnt = {}
     for r in rows:
@@ -843,11 +933,8 @@ def nb_candidats(oid, o):
 
 def score(oid, path):
     crit = _yaml()
-    ev = _read_json(path, encoding='utf-8-sig')  # {"criteres": {cle: {"note": 0-1, "preuve": "..."}}, "eliminatoires": [..]}
-    if not isinstance(ev.get('criteres'), dict):  # ancien format sans enveloppe : on l'accepte et on le normalise
-        ev = {'criteres': {k: v for k, v in ev.items() if isinstance(v, dict) and 'note' in v},
-              'eliminatoires': ev.get('eliminatoires', []), **({'salaire': ev['salaire']} if 'salaire' in ev else {})}
-        _write_text(path, json.dumps(ev, ensure_ascii=False, indent=1))
+    ev = _lire_echange(path)  # {"criteres": {cle: {"note": 0-1, "preuve": "..."}}, "eliminatoires": [..], "salaire": {..}}
+    exiger('evaluation', ev, path)  # format refusé (ancien format sans enveloppe compris) : rien n'est écrit
     st = load_state()
     o = st['offers'][oid]
     total_w = sum(c['poids'] for c in crit['criteres'].values())
@@ -976,6 +1063,8 @@ def _appliquer(oid, items, origine='set'):
         o['followups'] = done_followups(o)
         o['followup_on'] = None
         o['discuter'] = None
+    if o.get('no_tracker') and o.get('stage') != 'Écartée':
+        o.pop('no_tracker')  # écartée par le préfiltre puis rétablie : elle retourne dans l'export Excel
     o['updated_at'] = now()
     log(st, f'{origine} {oid} ' + ' '.join(k for k, _ in items))
     save_state(st)
@@ -998,12 +1087,13 @@ def set_from(oid, path):
     """`set <id> --from <fichier.json>` : valeurs lues dans un fichier ecrit par l'outil Write, jamais sur la ligne de
     commande (un texte venu d'une offre entre guillemets doubles y executerait « $(...) »). Memes controles que set,
     plus le refus des cles fixees par les scripts (numero, score, verdict, relances, dates de candidature...)."""
-    data = _read_json(path, encoding='utf-8-sig')
+    data = _lire_echange(path)
     if not isinstance(data, dict) or not data:
         raise SystemExit(f'{path} : objet JSON {{"cle": valeur, ...}} non vide attendu.')
     interdites = sorted(k for k in data if k in SCRIPT_KEYS)
     if interdites:
         raise SystemExit(f'Cles refusees dans --from (fixees par les scripts) : {interdites}')
+    exiger('set', data, path)
     _appliquer(oid, list(data.items()), origine='set --from')
 
 
@@ -1532,8 +1622,9 @@ def mail_etat(o, st):
 
 def reponses(path):
     """Ajoute les reponses classees (drafts/_reponses_<date>.json) aux decisions en attente, sans doublon de fil."""
+    new = _lire_echange(path)
+    exiger('reponses', new, path)
     st = load_state()
-    new = _read_json(path)
     have = {r.get('thread') for r in st.get('responses', [])}
     added = []
     for r in new:
@@ -1730,12 +1821,16 @@ def main(a):
         'check': lambda: check_doc(a[1], *a[2:]),
         'migrate': migrate,
         'check-data': check_data,
+        'validate': lambda: validate(a[1], arg(2)),
         'check-criteres': lambda: _print({'ok': True, 'cles': sorted(_yaml() or {})}),  # YAML lisible (sans py -c)
         'restore': lambda: restore(arg(1)),
         'find': lambda: find(a[1:]),
         'show': lambda: print(json.dumps(load_state()['offers'][a[1]], ensure_ascii=False, separators=(',', ':'))),
     }
-    commands.get(cmd, lambda: print(__doc__))()
+    try:
+        commands.get(cmd, lambda: print(__doc__))()
+    except db.Conflit as e:  # écriture concurrente sur la même offre : rien n'a été écrit
+        raise SystemExit(f'Conflit d’écriture : {e}') from None
 
 
 if __name__ == '__main__':

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "drafts/<id>/set.json",
+  "description": "Valeurs pour `pipeline.py set <id> --from <fichier>` (tout texte venu d'une offre, d'un mail ou d'une page). Contrôles complémentaires dans pipeline.py (_valider, clés réservées).",
+  "version": 1,
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+  "properties": {
+    "stage": {"enum": ["Prospect", "Évalué", "CV prêt", "Contacté", "Candidaté", "Entretien", "Offre", "Refus", "Écartée"]},
+    "status": {"enum": ["To review", "In progress", "Applied", "Interview", "Offer", "Rejected", "Cancelled", "Discarded"]},
+    "notes": {"type": ["string", "null"]},
+    "interviews": {"type": "array", "items": {"type": "object", "required": ["at"], "properties": {"at": {"type": "string"}}}}
+  }
+}

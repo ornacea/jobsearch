@@ -5,9 +5,16 @@
 `save(path, st)` l'écrit en une transaction. Aucun champ n'est perdu : les valeurs simples des champs courants
 vont dans des colonnes, tout le reste (booléens, listes, dictionnaires, champs rares) dans la colonne JSON `extra`.
 
+Écrivains concurrents (session, tâches de veille planifiées, serveur MCP géographie…) : `load` garde une photo de
+ce qu'il a lu ; `save` verrouille la base (BEGIN IMMEDIATE), relit l'état courant et fusionne à trois voies
+(photo, état courant, état à écrire). Une offre changée seulement par l'autre écrivain est gardée telle quelle ;
+une offre changée des deux côtés de façon différente lève `Conflit` (rien n'est écrit). Journal et paliers :
+ajouts des deux côtés gardés. L'état passé à `save` est mis à jour en place avec le résultat de la fusion.
+
 Tables : offres, relances, entretiens, reponses, journal, paliers, meta.
-Base dans un dossier synchronisé (OneDrive, Dropbox…) : journal en mode DELETE (pas de WAL), transactions courtes, un seul écrivain.
+Base dans un dossier synchronisé (OneDrive, Dropbox…) : journal en mode DELETE (pas de WAL), transactions courtes.
 """
+import copy
 import json
 import os
 import sqlite3
@@ -113,63 +120,206 @@ def _insert(con, table, head, lead, item, cols):
                 [*lead, *vals, absent, extra])
 
 
+class Conflit(Exception):
+    """Une même offre modifiée différemment par deux écrivains : rien n'est écrit, relancer la commande."""
+
+
+# Photos prises par load : id(st) -> (st, chemin, copie profonde). st est gardé pour que son id ne soit pas réutilisé.
+_PHOTOS = {}
+PLAFONDS = {'log': 200, 'progress': 30, 'responses': 100}  # longueur gardée des listes fusionnées (save_state, progres, reponses)
+
+
+def _cle(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
 def load(path):
     con = connect(path)
     try:
-        st = {k: json.loads(v) for k, v in con.execute('SELECT cle, valeur FROM meta ORDER BY rowid')}
-        offers = {}
-        for row in _select(con, 'offres', CORE):
-            o = _join(row, CORE)
-            offers[o['id']] = o
-        for key, (table, cols) in LISTS.items():
-            for row in _select(con, table, cols, 'offre_id, ', 'offre_id, pos'):
-                o = offers.get(row[0])
-                if o is not None:
-                    o.setdefault(key, []).append(_join(row[1:], cols))
-        # listes vides gardées telles quelles (marquées dans _listes par save)
-        listes = st.pop('_listes', [])
-        resp = [_join(r, RESP) for r in _select(con, 'reponses', RESP)]
-        log = [r[0] for r in con.execute('SELECT ligne FROM journal ORDER BY pos')]
-        prog = [json.loads(r[0]) for r in con.execute('SELECT data FROM paliers ORDER BY pos')]
-        for key, rows in (('responses', resp), ('log', log), ('progress', prog)):
-            if rows or key in listes:
-                st[key] = rows
-        st['offers'] = offers
-        return st
+        st = _read(con)
     finally:
         con.close()
+    _PHOTOS[id(st)] = (st, _cle(path), copy.deepcopy(st))
+    return st
+
+
+def _read(con):
+    st = {k: json.loads(v) for k, v in con.execute('SELECT cle, valeur FROM meta ORDER BY rowid')}
+    offers = {}
+    for row in _select(con, 'offres', CORE):
+        o = _join(row, CORE)
+        offers[o['id']] = o
+    for key, (table, cols) in LISTS.items():
+        for row in _select(con, table, cols, 'offre_id, ', 'offre_id, pos'):
+            o = offers.get(row[0])
+            if o is not None:
+                o.setdefault(key, []).append(_join(row[1:], cols))
+    # listes vides gardées telles quelles (marquées dans _listes par save)
+    listes = st.pop('_listes', [])
+    resp = [_join(r, RESP) for r in _select(con, 'reponses', RESP)]
+    log = [r[0] for r in con.execute('SELECT ligne FROM journal ORDER BY pos')]
+    prog = [json.loads(r[0]) for r in con.execute('SELECT data FROM paliers ORDER BY pos')]
+    for key, rows in (('responses', resp), ('log', log), ('progress', prog)):
+        if rows or key in listes:
+            st[key] = rows
+    st['offers'] = offers
+    return st
+
+
+_ABSENT = object()
+
+
+def _j(v):
+    """Forme canonique pour comparer deux valeurs JSON."""
+    return '\x00absent' if v is _ABSENT else json.dumps(v, ensure_ascii=False, sort_keys=True)
+
+
+def _ajouts(mine, base):
+    """Éléments de `mine` absents de `base` (multi-ensemble), dans l'ordre de `mine`."""
+    reste = {}
+    for x in base:
+        reste[_j(x)] = reste.get(_j(x), 0) + 1
+    out = []
+    for x in mine:
+        k = _j(x)
+        if reste.get(k):
+            reste[k] -= 1
+        else:
+            out.append(x)
+    return out
+
+
+def _fusion_valeur(key, b, c, m):
+    """Valeur de meta changée des deux côtés : compteurs -> max, dictionnaires -> fusion clé à clé, sinon la nôtre."""
+    if isinstance(c, (int, float)) and isinstance(m, (int, float)) and not isinstance(c, bool) and not isinstance(m, bool):
+        return max(c, m)
+    if isinstance(c, dict) and isinstance(m, dict):
+        b = b if isinstance(b, dict) else {}
+        out = dict(c)
+        for k in set(b) | set(m):
+            mv, bv = m.get(k, _ABSENT), b.get(k, _ABSENT)
+            if _j(mv) != _j(bv):
+                if mv is _ABSENT:
+                    out.pop(k, None)
+                else:
+                    out[k] = mv
+        return out
+    return m
+
+
+def _fusion(base, cur, mine):
+    """Fusion à trois voies : base = photo lue, cur = base actuelle, mine = état à écrire. Lève Conflit."""
+    out = {}
+    # offres : ordre de la base actuelle, puis nouvelles offres dans l'ordre de mine
+    bo, co, mo = base.get('offers', {}), cur.get('offers', {}), mine.get('offers', {})
+    offers, conflits = {}, []
+    for oid in list(co) + [k for k in mo if k not in co] + [k for k in bo if k not in co and k not in mo]:
+        b, c, m = bo.get(oid, _ABSENT), co.get(oid, _ABSENT), mo.get(oid, _ABSENT)
+        if _j(m) == _j(b):
+            v = c                      # pas touchée par nous : version actuelle
+        elif _j(c) == _j(b) or _j(c) == _j(m):
+            v = m                      # touchée par nous seuls (ou même résultat)
+        else:
+            conflits.append(oid)
+            continue
+        if v is not _ABSENT:
+            offers[oid] = v
+    if conflits:
+        raise Conflit('offre(s) ' + ', '.join(f'#{x}' for x in conflits)
+                      + ' modifiée(s) par un autre processus pendant cette commande : rien n’a été écrit, relancer la commande.')
+    # listes et valeurs de meta
+    for k in [k for k in cur if k != 'offers'] + [k for k in mine if k != 'offers' and k not in cur] + \
+             [k for k in base if k != 'offers' and k not in cur and k not in mine]:
+        b, c, m = base.get(k, _ABSENT), cur.get(k, _ABSENT), mine.get(k, _ABSENT)
+        if _j(m) == _j(b):
+            v = c
+        elif _j(c) == _j(b) or _j(c) == _j(m):
+            v = m
+        elif k in ('log', 'progress') and isinstance(c, list) and isinstance(m, list):
+            v = c + _ajouts(m, b if isinstance(b, list) else [])
+            v = v[-PLAFONDS[k]:]
+        elif k == 'responses' and isinstance(c, list) and isinstance(m, list):
+            v = list(c)
+            for r in _ajouts(m, b if isinstance(b, list) else []):  # réponses ajoutées ou changées par nous
+                i = next((i for i, x in enumerate(v) if isinstance(x, dict) and isinstance(r, dict)
+                          and x.get('thread') == r.get('thread')), None)
+                if i is None:
+                    v.append(r)
+                else:
+                    v[i] = r
+            v = v[-PLAFONDS[k]:]
+        elif _ABSENT in (c, m):
+            v = c if m is _ABSENT else m
+        else:
+            v = _fusion_valeur(k, b if b is not _ABSENT else None, c, m)
+        if v is not _ABSENT:
+            out[k] = v
+    out['offers'] = offers
+    return out
 
 
 def save(path, st):
+    """Écrit `st` dans la base. Si `st` vient de `load` sur ce même fichier : fusion à trois voies sous verrou
+    avec ce que d'autres processus ont écrit entre-temps, puis `st` est mis à jour en place. Sinon (migration,
+    restauration, état construit à la main) : écrasement complet, sous le même verrou."""
+    photo = _PHOTOS.get(id(st))
+    base = photo[2] if photo and photo[0] is st and photo[1] == _cle(path) else None
     con = connect(path)
+    con.isolation_level = None  # transaction gérée à la main : verrou d'écriture pris dès le début
     try:
-        with con:
-            for t in TABLES:
-                con.execute(f'DELETE FROM {t}')  # nosec B608
-            for pos, o in enumerate(st['offers'].values()):
-                o = dict(o)
-                lists = {}
-                for key in LISTS:
-                    v = o.get(key)
-                    if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
-                        lists[key] = o.pop(key)
-                _insert(con, 'offres', 'pos', [pos], o, CORE)
-                for key, items in lists.items():
-                    table, cols = LISTS[key]
-                    for i, it in enumerate(items):
-                        _insert(con, table, 'offre_id, pos', [o['id'], i], it, cols)
-            for i, r in enumerate(st.get('responses') or []):
-                _insert(con, 'reponses', 'pos', [i], r, RESP)
-            con.executemany('INSERT INTO journal (pos, ligne) VALUES (?, ?)', enumerate(st.get('log') or []))
-            con.executemany('INSERT INTO paliers (pos, data) VALUES (?, ?)',
-                            [(i, json.dumps(p, ensure_ascii=False)) for i, p in enumerate(st.get('progress') or [])])
-            meta = {k: v for k, v in st.items() if k not in PARTS}
-            meta['_listes'] = [k for k in PARTS[1:] if k in st]
-            meta['schema'] = SCHEMA_VERSION
-            con.executemany('INSERT INTO meta (cle, valeur) VALUES (?, ?)',
-                            [(k, json.dumps(v, ensure_ascii=False)) for k, v in meta.items()])
+        con.execute('BEGIN IMMEDIATE')
+        try:
+            final = st
+            if base is not None:
+                cur = _read(con)
+                if cur.get('offers') or len(cur) > 1:  # base non vide : fusion (sinon simple écriture)
+                    final = _fusion(base, cur, st)
+            _ecrire(con, final)
+            con.execute('COMMIT')
+        except BaseException:
+            con.execute('ROLLBACK')
+            raise
     finally:
         con.close()
+    if final is not st:  # résultat de la fusion reporté dans l'état de l'appelant (miroir state.json à jour)
+        offres = st['offers']
+        for oid in [k for k in offres if k not in final['offers']]:
+            del offres[oid]
+        for oid, o in final['offers'].items():
+            if oid not in offres or _j(offres[oid]) != _j(o):
+                offres[oid] = o
+        for k in [k for k in st if k != 'offers' and k not in final]:
+            del st[k]
+        st.update({k: v for k, v in final.items() if k != 'offers'})
+    _PHOTOS[id(st)] = (st, _cle(path), copy.deepcopy(st))
+
+
+def _ecrire(con, st):
+    """Réécrit toutes les tables depuis `st`, dans la transaction ouverte par save."""
+    for t in TABLES:
+        con.execute(f'DELETE FROM {t}')  # nosec B608
+    for pos, o in enumerate(st['offers'].values()):
+        o = dict(o)
+        lists = {}
+        for key in LISTS:
+            v = o.get(key)
+            if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
+                lists[key] = o.pop(key)
+        _insert(con, 'offres', 'pos', [pos], o, CORE)
+        for key, items in lists.items():
+            table, cols = LISTS[key]
+            for i, it in enumerate(items):
+                _insert(con, table, 'offre_id, pos', [o['id'], i], it, cols)
+    for i, r in enumerate(st.get('responses') or []):
+        _insert(con, 'reponses', 'pos', [i], r, RESP)
+    con.executemany('INSERT INTO journal (pos, ligne) VALUES (?, ?)', enumerate(st.get('log') or []))
+    con.executemany('INSERT INTO paliers (pos, data) VALUES (?, ?)',
+                    [(i, json.dumps(p, ensure_ascii=False)) for i, p in enumerate(st.get('progress') or [])])
+    meta = {k: v for k, v in st.items() if k not in PARTS}
+    meta['_listes'] = [k for k in PARTS[1:] if k in st]
+    meta['schema'] = SCHEMA_VERSION
+    con.executemany('INSERT INTO meta (cle, valeur) VALUES (?, ?)',
+                    [(k, json.dumps(v, ensure_ascii=False)) for k, v in meta.items()])
 
 
 def backup(path, dst):

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "drafts/<id>/matrice.json",
+  "description": "Matrice d'exigences (8 à 15, must d'abord), lue par `score` (adequation_parcours), `ats` et le rédacteur de CV.",
+  "version": 1,
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 25,
+  "items": {
+    "type": "object",
+    "required": ["exigence", "citation", "priorite", "preuve", "couverture", "mot_cle_ATS"],
+    "properties": {
+      "exigence": {"type": "string", "minLength": 1},
+      "citation": {"type": "string"},
+      "priorite": {"enum": ["must", "nice"]},
+      "preuve": {"type": "string"},
+      "source": {"type": "string"},
+      "couverture": {"enum": [0, 0.5, 1]},
+      "mot_cle_ATS": {"type": "string"}
+    }
+  }
+}
