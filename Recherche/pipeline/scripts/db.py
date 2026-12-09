@@ -124,7 +124,9 @@ class Conflit(Exception):
     """Une même offre modifiée différemment par deux écrivains : rien n'est écrit, relancer la commande."""
 
 
-# Photos prises par load : id(st) -> (st, chemin, copie profonde). st est gardé pour que son id ne soit pas réutilisé.
+# Photos prises par load : id(st) -> (st, chemin, (empreintes des offres, copie du reste)).
+# st est gardé pour que son id ne soit pas réutilisé. Une empreinte (_j) par offre suffit à la fusion et coûte
+# bien moins qu'une copie profonde des centaines d'offres ; le reste (listes plafonnées, meta) est petit.
 _PHOTOS = {}
 PLAFONDS = {'log': 200, 'progress': 30, 'responses': 100}  # longueur gardée des listes fusionnées (save_state, progres, reponses)
 
@@ -139,8 +141,17 @@ def load(path):
         st = _read(con)
     finally:
         con.close()
-    _PHOTOS[id(st)] = (st, _cle(path), copy.deepcopy(st))
+    _PHOTOS[id(st)] = (st, _cle(path), _photo(st))
     return st
+
+
+def _empreintes(offers):
+    return {oid: _j(o) for oid, o in offers.items()}
+
+
+def _photo(st, empreintes=None):
+    reste = copy.deepcopy({k: v for k, v in st.items() if k != 'offers'})
+    return (empreintes if empreintes is not None else _empreintes(st.get('offers', {}))), reste
 
 
 def _read(con):
@@ -207,23 +218,29 @@ def _fusion_valeur(key, b, c, m):
     return m
 
 
-def _fusion(base, cur, mine):
-    """Fusion à trois voies : base = photo lue, cur = base actuelle, mine = état à écrire. Lève Conflit."""
+def _fusion(photo, cur, mine):
+    """Fusion à trois voies : photo = (empreintes des offres lues, reste lu), cur = base actuelle, mine = état
+    à écrire. Renvoie (état fusionné, empreintes des offres de cur, empreintes des offres fusionnées). Lève Conflit."""
+    bj, base = photo
     out = {}
     # offres : ordre de la base actuelle, puis nouvelles offres dans l'ordre de mine
-    bo, co, mo = base.get('offers', {}), cur.get('offers', {}), mine.get('offers', {})
-    offers, conflits = {}, []
-    for oid in list(co) + [k for k in mo if k not in co] + [k for k in bo if k not in co and k not in mo]:
-        b, c, m = bo.get(oid, _ABSENT), co.get(oid, _ABSENT), mo.get(oid, _ABSENT)
-        if _j(m) == _j(b):
-            v = c                      # pas touchée par nous : version actuelle
-        elif _j(c) == _j(b) or _j(c) == _j(m):
-            v = m                      # touchée par nous seuls (ou même résultat)
+    co, mo = cur.get('offers', {}), mine.get('offers', {})
+    cj, mj = _empreintes(co), _empreintes(mo)
+    absent = _j(_ABSENT)
+    offers, fj, conflits = {}, {}, []
+    for oid in list(co) + [k for k in mo if k not in co] + [k for k in bj if k not in co and k not in mo]:
+        b, c, m = bj.get(oid, absent), cj.get(oid, absent), mj.get(oid, absent)
+        if m == c:
+            v, e = mo.get(oid, _ABSENT), m   # même contenu des deux côtés : on garde l'objet de l'appelant
+        elif m == b:
+            v, e = co.get(oid, _ABSENT), c   # pas touchée par nous : version actuelle
+        elif c in (b, m):
+            v, e = mo.get(oid, _ABSENT), m   # touchée par nous seuls (ou même résultat)
         else:
             conflits.append(oid)
             continue
         if v is not _ABSENT:
-            offers[oid] = v
+            offers[oid], fj[oid] = v, e
     if conflits:
         raise Conflit('offre(s) ' + ', '.join(f'#{x}' for x in conflits)
                       + ' modifiée(s) par un autre processus pendant cette commande : rien n’a été écrit, relancer la commande.')
@@ -255,7 +272,7 @@ def _fusion(base, cur, mine):
         if v is not _ABSENT:
             out[k] = v
     out['offers'] = offers
-    return out
+    return out, cj, fj
 
 
 def save(path, st):
@@ -269,12 +286,15 @@ def save(path, st):
     try:
         con.execute('BEGIN IMMEDIATE')
         try:
-            final = st
+            final, cur, cj, fj = st, None, None, None
             if base is not None:
                 cur = _read(con)
                 if cur.get('offers') or len(cur) > 1:  # base non vide : fusion (sinon simple écriture)
-                    final = _fusion(base, cur, st)
-            _ecrire(con, final)
+                    final, cj, fj = _fusion(base, cur, st)
+                else:
+                    cur = None
+            if cur is None or not _ecrire_diff(con, cur, final, cj, fj):
+                _ecrire(con, final)
             con.execute('COMMIT')
         except BaseException:
             con.execute('ROLLBACK')
@@ -285,13 +305,65 @@ def save(path, st):
         offres = st['offers']
         for oid in [k for k in offres if k not in final['offers']]:
             del offres[oid]
-        for oid, o in final['offers'].items():
-            if oid not in offres or _j(offres[oid]) != _j(o):
-                offres[oid] = o
+        offres.clear()  # même ordre que la base ; les offres non touchées par la fusion restent les mêmes objets
+        offres.update(final['offers'])
         for k in [k for k in st if k != 'offers' and k not in final]:
             del st[k]
         st.update({k: v for k, v in final.items() if k != 'offers'})
-    _PHOTOS[id(st)] = (st, _cle(path), copy.deepcopy(st))
+    _PHOTOS[id(st)] = (st, _cle(path), _photo(st, fj))
+
+
+def _ecrire_offre(con, pos, o):
+    """Insère une offre à la position `pos`, avec ses relances et ses entretiens."""
+    o = dict(o)
+    lists = {}
+    for key in LISTS:
+        v = o.get(key)
+        if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
+            lists[key] = o.pop(key)
+    _insert(con, 'offres', 'pos', [pos], o, CORE)
+    for key, items in lists.items():
+        table, cols = LISTS[key]
+        for i, it in enumerate(items):
+            _insert(con, table, 'offre_id, pos', [o['id'], i], it, cols)
+
+
+def _effacer_offre(con, oid):
+    for t in ('offres', 'relances', 'entretiens'):
+        con.execute(f'DELETE FROM {t} WHERE {"id" if t == "offres" else "offre_id"} = ?', [oid])  # nosec B608
+
+
+def _meta(st):
+    meta = {k: v for k, v in st.items() if k not in PARTS}
+    meta['_listes'] = [k for k in PARTS[1:] if k in st]
+    meta['schema'] = SCHEMA_VERSION
+    return meta
+
+
+def _ecrire_reponses(con, st):
+    con.execute('DELETE FROM reponses')
+    for i, r in enumerate(st.get('responses') or []):
+        _insert(con, 'reponses', 'pos', [i], r, RESP)
+
+
+def _ecrire_journal(con, st):
+    con.execute('DELETE FROM journal')
+    con.executemany('INSERT INTO journal (pos, ligne) VALUES (?, ?)', enumerate(st.get('log') or []))
+
+
+def _ecrire_paliers(con, st):
+    con.execute('DELETE FROM paliers')
+    con.executemany('INSERT INTO paliers (pos, data) VALUES (?, ?)',
+                    [(i, json.dumps(p, ensure_ascii=False)) for i, p in enumerate(st.get('progress') or [])])
+
+
+def _ecrire_meta(con, st):
+    con.execute('DELETE FROM meta')
+    con.executemany('INSERT INTO meta (cle, valeur) VALUES (?, ?)',
+                    [(k, json.dumps(v, ensure_ascii=False)) for k, v in _meta(st).items()])
+
+
+PARTIES = (('responses', _ecrire_reponses), ('log', _ecrire_journal), ('progress', _ecrire_paliers))
 
 
 def _ecrire(con, st):
@@ -299,27 +371,40 @@ def _ecrire(con, st):
     for t in TABLES:
         con.execute(f'DELETE FROM {t}')  # nosec B608
     for pos, o in enumerate(st['offers'].values()):
-        o = dict(o)
-        lists = {}
-        for key in LISTS:
-            v = o.get(key)
-            if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
-                lists[key] = o.pop(key)
-        _insert(con, 'offres', 'pos', [pos], o, CORE)
-        for key, items in lists.items():
-            table, cols = LISTS[key]
-            for i, it in enumerate(items):
-                _insert(con, table, 'offre_id, pos', [o['id'], i], it, cols)
-    for i, r in enumerate(st.get('responses') or []):
-        _insert(con, 'reponses', 'pos', [i], r, RESP)
-    con.executemany('INSERT INTO journal (pos, ligne) VALUES (?, ?)', enumerate(st.get('log') or []))
-    con.executemany('INSERT INTO paliers (pos, data) VALUES (?, ?)',
-                    [(i, json.dumps(p, ensure_ascii=False)) for i, p in enumerate(st.get('progress') or [])])
-    meta = {k: v for k, v in st.items() if k not in PARTS}
-    meta['_listes'] = [k for k in PARTS[1:] if k in st]
-    meta['schema'] = SCHEMA_VERSION
-    con.executemany('INSERT INTO meta (cle, valeur) VALUES (?, ?)',
-                    [(k, json.dumps(v, ensure_ascii=False)) for k, v in meta.items()])
+        _ecrire_offre(con, pos, o)
+    for _, ecrire in PARTIES:
+        ecrire(con, st)
+    _ecrire_meta(con, st)
+
+
+def _ecrire_diff(con, cur, st, cj=None, sj=None):
+    """N'écrit que ce qui diffère entre `cur` (contenu actuel de la base, lu dans la même transaction) et `st` :
+    offres changées, ajoutées ou retirées, et les petites tables (réponses, journal, paliers, meta) qui ont bougé.
+    cj, sj : empreintes des offres de cur et de st, si déjà calculées par la fusion.
+    Renvoie False, sans rien écrire, si l'ordre des offres existantes a changé : save réécrit alors tout."""
+    co, so = cur['offers'], st['offers']
+    cj = cj if cj is not None else _empreintes(co)
+    sj = sj if sj is not None else _empreintes(so)
+    gardees = [k for k in so if k in co]
+    if gardees != [k for k in co if k in so] or any(k in co for k in list(so)[len(gardees):]):
+        return False  # offres existantes réordonnées, ou nouvelle offre glissée avant une ancienne
+    for oid in [k for k in co if k not in so]:
+        _effacer_offre(con, oid)
+    pos = {r[0]: r[1] for r in con.execute('SELECT id, pos FROM offres')}
+    suivant = max(pos.values(), default=-1) + 1
+    for oid, o in so.items():
+        if oid not in co:
+            _ecrire_offre(con, suivant, o)
+            suivant += 1
+        elif sj[oid] != cj[oid]:
+            _effacer_offre(con, oid)
+            _ecrire_offre(con, pos[oid], o)
+    for cle, ecrire in PARTIES:
+        if _j(st.get(cle, _ABSENT)) != _j(cur.get(cle, _ABSENT)):
+            ecrire(con, st)
+    if _j(_meta(st)) != _j(_meta(cur)):
+        _ecrire_meta(con, st)
+    return True
 
 
 def backup(path, dst):

@@ -3,6 +3,7 @@
 Lancer : py -3 pipeline/tests/test_pipeline.py (depuis Recherche) ou via pipeline/tests/run.py.
 """
 import contextlib
+import copy
 import importlib.util
 import io
 import json
@@ -109,6 +110,75 @@ class DbTest(unittest.TestCase):
         back.pop('schema')
         self.assertEqual(back, st)
         self.assertEqual(list(back['offers']), list(st['offers']))  # ordre gardé
+
+    def ecritures(self, st):
+        """Sauvegarde `st` et renvoie les ordres SQL d'écriture passés (INSERT, DELETE)."""
+        ordres, connect = [], db.connect
+
+        def espion(path):
+            con = connect(path)
+            con.set_trace_callback(lambda s: ordres.append(s) if s.split()[0] in ('INSERT', 'DELETE') else None)
+            return con
+        db.connect = espion
+        try:
+            db.save(self.p, st)
+        finally:
+            db.connect = connect
+        return ordres
+
+    def test_ecriture_ciblee(self):
+        db.save(self.p, sample())
+        st = db.load(self.p)
+        st['offers']['3']['notes'] = 'changée'
+        ordres = self.ecritures(st)
+        self.assertTrue(ordres)
+        self.assertTrue(all("'3'" in o for o in ordres), ordres)  # seule l'offre 3 est réécrite
+        back = db.load(self.p)
+        self.assertEqual(back['offers']['3']['notes'], 'changée')
+        self.assertEqual(back['offers']['1'], sample()['offers']['1'])
+        self.assertEqual(list(back['offers']), ['1', '2', '3', '4'])  # place gardée
+        self.assertEqual(self.ecritures(db.load(self.p)), [])        # rien de changé : rien d'écrit
+
+    def test_ecriture_ciblee_ajout_retrait_et_listes(self):
+        db.save(self.p, sample())
+        st = db.load(self.p)
+        del st['offers']['2']
+        st['offers']['5'] = {'id': '5', 'company': 'E', 'role': 'Acheteur', 'stage': 'Prospect',
+                             'followups': [{'kind': 'J+5', 'due': '2026-12-01', 'done': False}]}
+        st['offers']['1']['followups'][0]['done'] = False
+        st['log'].append('2026-12-09T10:00:00 b')
+        st['max_no'] = 5
+        ordres = self.ecritures(st)
+        self.assertFalse([o for o in ordres if 'reponses' in o or 'paliers' in o], ordres)  # tables inchangées
+        attendu = sample()
+        del attendu['offers']['2']
+        attendu['offers']['5'] = st['offers']['5']
+        attendu['offers']['1']['followups'][0]['done'] = False
+        attendu['log'].append('2026-12-09T10:00:00 b')
+        attendu['max_no'] = 5
+        back = db.load(self.p)
+        back.pop('schema')
+        self.assertEqual(back, attendu)
+        self.assertEqual(list(back['offers']), ['1', '3', '4', '5'])
+        db.save(self.p + '2', attendu)                                    # même contenu qu'une réécriture complète
+        complet = db.load(self.p + '2')
+        complet.pop('schema')
+        self.assertEqual(complet, back)
+
+    def test_ordre_change_reecriture_complete(self):
+        # la fusion garde l'ordre de la base ; _ecrire_diff refuse seul un état réordonné (save réécrit alors tout)
+        db.save(self.p, sample())
+        cur = db.load(self.p)
+        for ordre in (('4', '3', '2', '1'), ('1', '2', '5', '3', '4')):
+            st = copy.deepcopy(cur)
+            st['offers']['5'] = {'id': '5'}
+            st['offers'] = {k: st['offers'][k] for k in ordre}
+            con = db.connect(self.p)
+            try:
+                self.assertFalse(db._ecrire_diff(con, cur, st))
+                self.assertFalse(con.in_transaction)  # rien d'écrit avant le refus
+            finally:
+                con.close()
 
     def test_types_gardes(self):
         db.save(self.p, sample())
@@ -687,8 +757,42 @@ class ContratsTest(unittest.TestCase):
         self.m.find = lambda terms: concurrent()
         with self.assertRaises(SystemExit) as e:
             self.m.main(['find', 'x'])
-        self.assertIn('Conflit', str(e.exception))
+        r = json.loads(e.exception.code)
+        self.assertIs(r['ok'], False)
+        self.assertIn('Conflit', r['erreur'])
         self.assertEqual(self.m.load_state()['offers']['3']['notes'], 'autre processus')
+
+    def erreur_cli(self, *argv):
+        """Lance la ligne de commande ; renvoie le message de l'erreur JSON uniforme (code de sortie non nul)."""
+        with self.assertRaises(SystemExit) as e:
+            self.m.main(list(argv))
+        r = json.loads(e.exception.code)  # une seule ligne JSON, jamais une trace
+        self.assertEqual(set(r), {'ok', 'erreur'})
+        self.assertIs(r['ok'], False)
+        return r['erreur']
+
+    def test_cli_erreurs_json_uniformes(self):
+        self.assertIn('inconnue', self.erreur_cli('show', '9999'))               # offre absente
+        self.assertIn('invalid choice', self.erreur_cli('nimporte'))             # commande inconnue
+        self.assertIn('paires', self.erreur_cli('set', '3'))                     # set sans paire
+        self.assertIn('paires', self.erreur_cli('set', '3', 'sans-egal'))
+        self.assertIn('pas les deux', self.erreur_cli('set', '3', 'a=1', '--from', 'f.json'))
+        self.assertIn('state', self.erreur_cli('progres', 'bidon', 'x'))         # choix contrôlé
+        self.assertIn('etape', self.erreur_cli('brief', '3', 'lettre'))
+        self.assertIn('required', self.erreur_cli('score', '3'))                 # argument manquant
+        self.assertIn('Fichier', self.erreur_cli('score', '3', os.path.join(self.d, 'absent.json')).capitalize())
+        self.assertEqual(self.m.load_state()['offers']['3'].get('score'), sample()['offers']['3'].get('score'))  # rien d'écrit
+
+    def test_cli_succes_et_aide(self):
+        for argv, attendu in ((['show', '3'], '"id":"3"'), ([], 'Usage'), (['aide'], 'Usage')):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.m.main(argv)
+            self.assertIn(attendu, out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.m.main(['set', '3', 'notes=via cli'])
+        self.assertEqual(self.m.load_state()['offers']['3']['notes'], 'via cli')
 
 
 class GardeTest(unittest.TestCase):
