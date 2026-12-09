@@ -4,7 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { AGENT_INCONNU, accordCouvre, avecLibelles, clicsParRef, compteDansPlafond, externalAction, isFinalAction, mcpParts, readOnlyDenied } from './quality'
+import { AGENT_INCONNU, accordCouvre, avecLibelles, clicsParRef, compteDansPlafond, externalAction, isFinalAction, mcpParts, readOnlyDenied } from './actions'
 
 type On = Parameters<Register>[0]
 type SubmitEvent = { isMeta?: boolean, command?: unknown, origin?: { kind?: string } | null, text?: string | null }

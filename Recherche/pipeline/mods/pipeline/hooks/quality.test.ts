@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
-import { check, compteDansPlafond, externalAction, isFinalAction, setUtilisateur } from './quality'
+import { check } from './quality'
+import { compteDansPlafond, externalAction, isFinalAction } from './actions'
+import { setUtilisateur } from './utilisateur'
 
 setUtilisateur({ cloture: 'Cordialement', typographie_courrier: true, formules_interdites: ['bien cordialement'], nom_complet: 'Camille Durand', nom_famille: 'Durand', email: 'camille.durand@example.com', orthographes: [{ correct: 'Acmetec', fautes: 'akm[eé]tek|acme tech' }] })
 

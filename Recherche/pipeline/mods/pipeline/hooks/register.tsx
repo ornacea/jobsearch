@@ -7,7 +7,8 @@ import { DASHBOARD_URL, ES_DIR, GEO_LOG, SKILL_DIR, heureLocale, initDirs, load,
 import { armerAccord, enregistrerGarde } from './garde'
 import { messageMaj, verifierMaj } from './maj'
 import { enregistrerPanneau } from './panneau'
-import { rediger, utilisateur } from './quality'
+import { rediger } from './quality'
+import { utilisateur } from './utilisateur'
 import type { RedigerInput } from './quality'
 
 // Atomes : chaque fichier déclare ceux qu'il lit ou écrit (règle des mods) ; même clé = même état partagé.

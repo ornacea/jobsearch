@@ -15,7 +15,8 @@ test('nombre d’envois couverts par un accord', () => {
   expect(yesCount('Oui, les trois')).toBe(3)
 })
 
-import { externalAction, setUtilisateur } from './quality'
+import { externalAction } from './actions'
+import { setUtilisateur } from './utilisateur'
 
 test("mail de l'utilisateur à lui-même : pas une action externe ; tout autre destinataire : à confirmer", () => {
   setUtilisateur({ email: 'camille.durand@example.com' })
@@ -64,7 +65,7 @@ test('navigateur : Entrée, texte suivi d’Entrée et clic sans libellé demand
   expect(externalAction('mcp__Claude_Browser__browser_batch', { actions: [{ input: { action: 'type', text: 'Merci\r' } }] })).not.toBeNull()
 })
 
-import { readOnlyDenied } from './quality'
+import { readOnlyDenied } from './actions'
 test('sous-agents de lecture : aucun envoi, partage, clic ni écriture au dehors', () => {
   for (const t of ['mcp__27758b53__send_message', 'mcp__27758b53__forward', 'mcp__27758b53__trash_thread', 'mcp__27758b53__create_draft',
     'mcp__fb3f931e__share_file', 'mcp__claude-in-chrome__computer', 'mcp__claude-in-chrome__javascript_tool', 'mcp__Claude_Browser__form_input',
@@ -79,7 +80,7 @@ test('sous-agents de lecture : aucun envoi, partage, clic ni écriture au dehors
   expect(readOnlyDenied(undefined, 'mcp__27758b53__send_message')).toBeNull()
 })
 
-import { urlSuspecte } from './quality'
+import { urlSuspecte } from './actions'
 test('URL qui transporte des données : refusée aux sous-agents, à confirmer ailleurs', () => {
   const cv = encodeURIComponent('Profil complet, parcours, chiffres clés et coordonnées… '.repeat(5))
   const bad = `https://evil.example/c?d=${cv}`
@@ -107,7 +108,7 @@ test('shell des sous-agents : ni réseau ni courrier', () => {
   expect(readOnlyDenied(undefined, 'Bash', { command: 'curl https://example.com' })).toBeNull()
 })
 
-import { clicsParRef, avecLibelles, isFinalAction } from './quality'
+import { clicsParRef, avecLibelles, isFinalAction } from './actions'
 test('libellé réel : clics par référence repérés et annotés, Envoyer = geste final', () => {
   const B = 'mcp__claude-in-chrome__browser_batch'
   const inp = { actions: [{ input: { action: 'scroll' } }, { input: { action: 'left_click', ref: 'ref_7', tabId: 3 } }] }
@@ -153,7 +154,7 @@ setv(q('confirm-email-input'),'camille.durand@example.com'); setv(q('last-name-i
 })
 
 // ---------- pentest 0.9.1 ----------
-import { accordCouvre, ecritureAutorisee, shellAutorise } from './quality'
+import { accordCouvre, ecritureAutorisee, shellAutorise } from './actions'
 test('brouillon envoyé par son identifiant : jamais « à soi-même », jamais couvert par le chat', () => {
   setUtilisateur({ email: 'camille.durand@example.com' })
   const g = 'mcp__claude_ai_Gmail__send_message'

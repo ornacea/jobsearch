@@ -3,7 +3,7 @@
 // Une seule requête GET anonyme vers api.github.com, sans aucune donnée de l'utilisateur.
 // Désactivable : "verifier_mises_a_jour": false dans utilisateur.json.
 import type { EngineInterface } from 'claude-code'
-import { utilisateur } from './quality'
+import { utilisateur } from './utilisateur'
 
 export const DEPOT_PUBLIC = 'ornacea/jobsearch'
 const API = `https://api.github.com/repos/${DEPOT_PUBLIC}/releases/latest`

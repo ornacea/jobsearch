@@ -4,7 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { Card, Due, Itw, Milestone, Pend, Snap } from '../types'
-import { chargerUtilisateur, utilisateur } from './quality'
+import { chargerUtilisateur, utilisateur } from './utilisateur'
 
 // Dossiers : racine du projet de la session (une session en worktree lit les données du dépôt principal,
 // seules versionnées hors des données personnelles). Fixés par initDirs() en tête de session.start et de load().
