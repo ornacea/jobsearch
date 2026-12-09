@@ -1,0 +1,50 @@
+{
+  "_lisez_moi": "Tics de candidature repérés sans modèle par `pipeline.py check` (CV, lettre, mail). Expressions régulières, casse ignorée, apostrophes ’ et ' équivalentes. Source unique : le skill humanizer-candidature renvoie ici.",
+  "fr": [
+    "c'est avec (un |une )?(vif |grand |réel )?(intérêt|plaisir|enthousiasme) que",
+    "\\bfort(e)? de (mon|mes|ma)\\b",
+    "\\briche de (mon|mes|ma)\\b",
+    "je me permets de",
+    "je suis convaincu(e)? que mon profil",
+    "correspond(ent)? pleinement à mes aspirations",
+    "n'hésitez pas à",
+    "je reste à votre (entière )?disposition",
+    "mettre mes compétences au service",
+    "relever de nouveaux défis",
+    "accompagner \\S+( \\S+)? dans (ses|leurs) objectifs",
+    "performance durable",
+    "dans un contexte de",
+    "\\bvéritable\\b",
+    "\\bau c(œ|oe)ur de\\b",
+    "\\blevier(s)?\\b",
+    "\\bADN\\b",
+    "pierre angulaire",
+    "\\bincontournable(s)?\\b",
+    "\\bdynamique(s)?\\b",
+    "leader orienté résultats"
+  ],
+  "en": [
+    "i am writing to express my interest",
+    "i am (so )?(excited|thrilled) to",
+    "passionate about",
+    "proven track record",
+    "results-driven",
+    "i am confident that",
+    "\\bleverag(e|es|ed|ing)\\b",
+    "\\bspearhead(s|ed|ing)?\\b",
+    "\\bfoster(s|ed|ing)?\\b",
+    "\\brobust\\b",
+    "\\bseamless(ly)?\\b",
+    "\\bsynerg(y|ies)\\b",
+    "\\bdynamic\\b",
+    "in today's fast-paced",
+    "i would welcome the opportunity",
+    "hit the ground running",
+    "value-add"
+  ],
+  "structures": {
+    "pont de révélation": "\\b(résultat|la clé|le secret|la raison|the result|the key|the catch|the secret)\\s*\\?",
+    "parallélisme négatif": "(\\b(ce n'est pas|il ne s'agit pas)\\b[^.?!]{0,80}[,;:]\\s*(c'est|mais)\\b)|(\\bnot (just|only|merely)\\b[^.?!]{0,60}\\bbut\\b)",
+    "accroche par adjectifs": "^\\s*(leader|manager|executive)\\s+(orienté|results|transformationnel|transformational|visionnaire|visionary)"
+  }
+}

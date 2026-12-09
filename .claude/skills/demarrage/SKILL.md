@@ -123,7 +123,7 @@ Lancer la skill `linkedin-profile-optimizer` (objectif : recherche d'emploi) sur
 
 ## 11. Règles personnelles → `CLAUDE.local.md`
 
-Écrire `CLAUDE.local.md` à la racine (chargé automatiquement par Claude Code, jamais versionné) : nom de l'utilisateur, ce qu'il autorise Claude à envoyer lui-même (connexions, InMails, formulaires : toujours après affichage du texte exact et du destinataire, une confirmation par envoi), règles de nommage des CV et lettres (défaut `<NOM>_<Entreprise>_<Poste>_<FR|EN>[_Lettre|_Cover_Letter]`), typographie, modèle à privilégier, emplacement du CV maître et des compétences clés, tout ce qu'il a précisé pendant le démarrage.
+Écrire `CLAUDE.local.md` à la racine (chargé automatiquement par Claude Code avec `CLAUDE.md`, jamais versionné), seulement ce qui complète ou précise `CLAUDE.md`, sans en recopier les règles ni le plan des dossiers (chaque ligne est relue à chaque session) : nom de l'utilisateur, ce qu'il autorise Claude à envoyer lui-même (connexions, InMails, formulaires : toujours après affichage du texte exact et du destinataire, une confirmation par envoi), règles de nommage des CV et lettres (défaut `<NOM>_<Entreprise>_<Poste>_<FR|EN>[_Lettre|_Cover_Letter]`), typographie, modèle à privilégier, emplacement du CV maître et des compétences clés, tout ce qu'il a précisé pendant le démarrage.
 
 ## 12. Premier tour du pipeline
 

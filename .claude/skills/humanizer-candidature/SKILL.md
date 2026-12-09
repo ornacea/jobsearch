@@ -16,15 +16,12 @@ Light by design: this file only. Do not load `linkedin-humanizer` or its referen
 Short sentences, one idea each, first person, concrete numbers. FR closing: key `cloture` of `Recherche/pipeline/utilisateur.json`. Plain, never lyrical. A limit is stated plainly, not dressed up.
 
 ## Tells to flag (single hit = flag)
-**FR – formules de lettre type** : « C'est avec un (vif) intérêt que », « Fort de mon expérience », « Riche de », « Je me permets de », « Je suis convaincu que mon profil », « correspond pleinement à mes aspirations », « n'hésitez pas à », « je reste à votre entière disposition », « mettre mes compétences au service de », « relever de nouveaux défis », « accompagner X dans ses objectifs », « performance durable », « dans un contexte de », « véritable », « au cœur de », « levier », « ADN », « pierre angulaire », « incontournable », « dynamique ».
-**EN – template letter** : "I am writing to express my interest", "I am excited/thrilled to", "passionate about", "proven track record", "results-driven", "I am confident that", "leverage", "spearhead", "foster", "robust", "seamless", "synergy", "dynamic", "in today's fast-paced", "I would welcome the opportunity", "hit the ground running", "value-add".
-**Structures (both languages)** :
+**Lexicon, reveal bridges, negative parallelism, dashes** : the FR/EN template-letter formulas and these structures are in `tics.json` (this folder) and are already checked without a model by `pipeline.py check` (keys `tics_lettre`, `structures`, `tirets_en_trop`; `tics_admis_cv_de_base` = wording already in a validated base CV, not a fault). In the pipeline, take them from the `check` output and do not re-scan. Outside the pipeline (user pastes a text), read `tics.json` and apply it.
+**Judgment only (the script cannot see these)** :
 - triads (« clair, concis et efficace » / "people, process and performance") – one natural triad per page at most;
-- negative parallelism (« ce n'est pas X, c'est Y » / "not just X but Y");
-- reveal bridges (« Résultat ? », « La clé ? » / "The result?");
 - every bullet of identical length or all starting with the same verb form;
 - three paragraphs in a row of the same length;
-- more than one em/en dash per page; a colon after every bullet theme on all bullets;
+- a colon after every bullet theme on all bullets;
 - generic sentence that could go to any company (test: swap the company name – still true? → flag).
 **CV specific** : summary opening on adjectives (« Leader orienté résultats », "Results-driven transformational leader"); empty adjectives ("strong", "proven", "solide", "reconnu"); a skill listed without proof anywhere in the CV; figures rounded differently from the sources.
 

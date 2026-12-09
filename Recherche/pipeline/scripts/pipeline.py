@@ -1231,6 +1231,65 @@ PLAN_NUMS = {'1', '30', '31', '60', '61', '90', '12'} | {str(n) for n in USER.ge
 BANNED = [str(b).lower() for b in USER.get('formules_interdites') or []]
 AI_WORDS = ['leverage', 'robust', 'seamless', 'crucial', 'comprehensive', 'foster', 'landscape', 'streamline',
             'elevate', 'empower', 'notably', 'delve', 'synergy', 'passionate']
+# tics de lettre type et structures reperables sans modele : skill humanizer-candidature, source unique
+TICS = os.path.join(ROOT, '..', '.claude', 'skills', 'humanizer-candidature', 'tics.json')
+_TICS = None
+
+
+def _tics():
+    """(motifs lexicaux compiles, {nom: motif de structure}) de tics.json ; vide si le skill est absent."""
+    global _TICS
+    if _TICS is None:
+        d = _read_json(TICS, {}, encoding='utf-8')
+        lex = [re.compile(p, re.IGNORECASE) for k in ('fr', 'en') for p in d.get(k) or []]
+        st = {n: re.compile(p, re.IGNORECASE | re.MULTILINE) for n, p in (d.get('structures') or {}).items()}
+        _TICS = (lex, st)
+    return _TICS
+
+
+CV_DIR = os.path.join(ROOT, '..', 'CV')
+_BASE = None
+
+
+def textes_de_base():
+    """Texte des CV de base (CV/*.docx|md et CV/Versions_FR/), validés par l'utilisateur : leurs tournures sont admises."""
+    global _BASE
+    if _BASE is None:
+        parts = []
+        for d in (CV_DIR, os.path.join(CV_DIR, 'Versions_FR')):
+            for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+                if f.startswith('~$') or not f.lower().endswith(('.docx', '.md')) or f == 'SOURCES.md':
+                    continue
+                with contextlib.suppress(Exception, SystemExit):
+                    parts.append(doc_text(os.path.join(d, f)))
+        _BASE = ' '.join(parts).replace('’', "'").lower()
+    return _BASE
+
+
+def tics(texte):
+    """Tics de candidature : (formules de lettre type, structures, tirets en trop, tics admis car deja dans un CV de base).
+    Tirets : tiret long ou moyen dans une phrase (ligne de 12 mots et plus, hors intervalle de nombres, hors tiret
+    d'etiquette dans les 5 premiers mots, hors ligne d'objet), au-dela d'un par page de 450 mots."""
+    t = texte.replace('’', "'")
+    lex, st = _tics()
+    base = textes_de_base()
+    trouves, admis = [], []
+    for r in lex:
+        m = r.search(t)
+        if m:
+            (admis if m.group(0).strip().lower() in base else trouves).append(m.group(0).strip())
+    structures = [f'{n} : « {m.group(0).strip()[:60]} »' for n, r in st.items() for m in [r.search(t)]
+                  if m and m.group(0).strip().lower() not in base]
+    pages = max(1, len(t.split()) // 450)
+    tirets = 0
+    for ligne in t.split('\n'):
+        mots = ligne.split()
+        if len(mots) < 12 or re.match(r'\s*(objet|subject|re|réf\.?|ref\.?)\s*:', ligne, re.IGNORECASE):
+            continue
+        # tiret d'étiquette (« Jours 1 à 30 – Comprendre : … ») permis : seuls comptent ceux après le 5e mot
+        suite = ' '.join(mots[5:])
+        tirets += len(re.findall(r'(?<!\d)\s[—–]\s(?!\d)|—', suite))
+    return trouves, structures, (tirets if tirets > pages else 0), admis
 
 
 def doc_text(path):
@@ -1281,7 +1340,7 @@ def chiffres_hors_sources(texte, sources):
 
 
 def check_doc(path, *sources):
-    """Chiffres absents des sources, formules interdites, marqueurs IA. Code retour 1 si probleme.
+    """Chiffres absents des sources, formules interdites, marqueurs IA, tics de candidature (tics.json). Code retour 1 si probleme.
     Sources de faits : Story Bank, Modeles_CV.md, career_profile.md et les fichiers passes en argument.
     Le texte de l'offre (--offre <offre.md>, ou tout fichier nomme offre.md) n'est jamais une source de faits :
     ses chiffres repris dans le document sont seulement listes (chiffres_de_l_offre) pour verification."""
@@ -1305,12 +1364,18 @@ def check_doc(path, *sources):
     nums = chiffres_hors_sources(t, src)
     offre = nombres(' '.join(doc_text(p) for p in offres if os.path.exists(p)))
     low = t.lower()
+    lettre, structures, tirets, admis = tics(t)
     issues = {'chiffres_hors_sources': nums,
               'chiffres_de_l_offre': [n for n in nums if n in offre],  # admis seulement s'ils decrivent l'offre (reference...)
               'formules_interdites': [b.strip() for b in BANNED if b in low],
               'marqueurs_ia': [w for w in AI_WORDS if w in low],
+              'tics_lettre': lettre,              # un seul suffit (humanizer-candidature)
+              'structures': structures,
+              'tirets_en_trop': tirets,           # tirets longs ou moyens au-delà d'un par page
+              'tics_admis_cv_de_base': admis,     # déjà dans un CV de base validé : signalés, pas bloquants
               'tirets_longs': t.count('—')}
-    ok = not nums and not issues['formules_interdites'] and len(issues['marqueurs_ia']) < 2
+    ok = (not nums and not issues['formules_interdites'] and len(issues['marqueurs_ia']) < 2
+          and not lettre and not structures and not tirets)
     _print({'fichier': path, 'ok': ok, **issues})
     sys.exit(0 if ok else 1)
 

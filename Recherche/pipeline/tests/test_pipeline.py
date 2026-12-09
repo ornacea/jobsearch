@@ -636,6 +636,22 @@ class ContratsTest(unittest.TestCase):
         self.assertEqual(b['ecarts_story_bank'], ['B'])
         self.assertNotIn('citation', b['exigences'][0])
 
+    def test_tics_de_candidature(self):
+        self.m._BASE = 'proven track record in turnarounds'   # CV de base validé
+        lettre = ('Fort de mon expérience, je me permets de vous écrire. Résultat ? Une marge doublée.\n'
+                  'Ce n’est pas une question de moyens, c’est une question de méthode, et je reste à votre disposition.\n'
+                  'Days 1–30 – Understand: meet the engineers, project leads and key clients, review the pipeline and margins.\n'
+                  'In my last role I led the turnaround — margins up — and a proven track record of growth across three countries.')
+        lex, st, tirets, admis = self.m.tics(lettre)
+        self.assertIn('Fort de mon', lex)
+        self.assertTrue(any(x.lower().startswith('je me permets') for x in lex))
+        self.assertTrue(any('disposition' in x for x in lex))
+        self.assertEqual(admis, ['proven track record'])              # déjà dans le CV de base : admis
+        self.assertEqual({s.split(' :')[0] for s in st}, {'pont de révélation', 'parallélisme négatif'})
+        self.assertEqual(tirets, 2)                                   # le tiret d'étiquette « Days 1–30 – » ne compte pas
+        propre = 'J’ai dirigé 450 personnes sur 12 sites.\nObjet : Candidature – Responsable Achats – Paris'
+        self.assertEqual(self.m.tics(propre)[:3], ([], [], 0))
+
     def test_conflit_d_ecriture_message_clair(self):
         def concurrent():
             st = self.m.load_state()
