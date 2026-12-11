@@ -42,8 +42,26 @@ PLACES = list(_P.get('lieux_linkedin') or [])  # libellés de lieu LinkedIn (ex.
 COMBOS = [(t, p, s) for t in TITLES for p in PLACES for s in (0, 25)]
 VEILLE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Veille'))
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-SEARCH_URL = ('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=%s&location=%s'
+SEARCH_URL = ('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=%s&%s'
               '&f_TPR=r259200%s&start=%d')
+# Un nom de lieu que LinkedIn ne reconnaît pas (nom de pays dans une autre langue que l'anglais, par exemple)
+# fait retomber la recherche sur le lieu par défaut (États-Unis en invité, dernier lieu utilisé une fois connecté).
+# criteres.yaml > prospection > geoid_linkedin : {libellé: geoId vérifié} ; clé comparée sans accents ni casse.
+
+
+def _cle(lieu):
+    import unicodedata
+    s = unicodedata.normalize('NFKD', lieu or '').encode('ascii', 'ignore').decode()
+    return re.sub(r'\s+', ' ', s).strip().lower()
+
+
+LIEUX = {_cle(str(k)): str(v) for k, v in (_P.get('geoid_linkedin') or {}).items()}
+
+
+def lieu_param(lieu):
+    """Paramètre de lieu : geoId=<id> si le libellé est dans geoid_linkedin, sinon location=<libellé>."""
+    g = LIEUX.get(_cle(lieu))
+    return 'geoId=' + g if g else 'location=' + urllib.parse.quote(lieu)
 # niveaux d'expérience LinkedIn (f_E : 1 stage … 6 executive) : criteres.yaml > prospection.niveaux_linkedin ; vide = tous
 NIVEAUX = ''.join(['&f_E=', '%2C'.join(str(n) for n in _P.get('niveaux_linkedin') or [])]) if _P.get('niveaux_linkedin') else ''
 JOB_URL = 'https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/%s'
@@ -110,7 +128,7 @@ def load_run(run):
 
 def search_url(i):
     t, p, s = COMBOS[i]
-    return SEARCH_URL % (urllib.parse.quote(t), urllib.parse.quote(p), NIVEAUX, s)
+    return SEARCH_URL % (urllib.parse.quote(t), lieu_param(p), NIVEAUX, s)
 
 
 def parse_cards(txt, t, p, cards):

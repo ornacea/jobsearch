@@ -114,6 +114,7 @@ prospection:
     - Target job title (EN)
   postes_linkedin: []   # intitulés pour le scan LinkedIn (scan_linkedin.py) ; vide = postes
   lieux_linkedin: []   # libellés de lieu LinkedIn pour scan_linkedin.py (ex. un pays, une région)
+  geoid_linkedin: {}   # libellé de lieu → geoId LinkedIn vérifié (les lieux des résultats doivent être dans le pays) ; un libellé non reconnu renvoie le dernier lieu utilisé
   niveaux_linkedin: []   # filtre d'expérience LinkedIn f_E (1 stage, 2 débutant, 3 associé, 4 confirmé, 5 directeur, 6 executive) ; vide = tous
   pays:   # un libellé libre par pays ou zone : préférences, sources d'offres, règles de visa
     Pays_A: "Sources : LinkedIn, job boards du pays, cabinets de recrutement."

@@ -608,6 +608,24 @@ class SecuriteTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(SystemExit):
                 scan_linkedin.paths(bad)
 
+    def test_scan_lieux_geoid(self):
+        # Libellé non reconnu par LinkedIn (retour au lieu par défaut) : geoId de geoid_linkedin à la place
+        sys.path.insert(0, os.path.join(PIPE, 'scripts'))
+        import scan_linkedin
+        avant = dict(scan_linkedin.LIEUX)
+        try:
+            scan_linkedin.LIEUX.clear()
+            scan_linkedin.LIEUX[scan_linkedin._cle('Atlántide')] = '123456'
+            self.assertEqual(scan_linkedin.lieu_param('ATLANTIDE'), 'geoId=123456')
+            self.assertEqual(scan_linkedin.lieu_param('Atlántide '), 'geoId=123456')
+            self.assertEqual(scan_linkedin.lieu_param('Utopia City'), 'location=Utopia%20City')
+            scan_linkedin.COMBOS[:0] = [('Chef', 'Atlantide', 0)]
+            self.assertIn('&geoId=123456&', scan_linkedin.search_url(0))
+            del scan_linkedin.COMBOS[0]
+        finally:
+            scan_linkedin.LIEUX.clear()
+            scan_linkedin.LIEUX.update(avant)
+
 
 GARDE = os.path.join(os.path.dirname(ROOT), '.claude', 'hooks', 'garde_pipeline.py')
 
