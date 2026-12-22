@@ -81,4 +81,3 @@ Examples: a single em dash (Emily Dickinson, Cormac McCarthy), the rule of three
 
 - `linkedin-humanizer` — applies the rules (this skill explains them)
 - `post-audit.md` (sibling) — flags rules in a draft
-- `detector-tester.md` (sibling) — runs GPTZero, Originality.ai, ZeroGPT, Sapling and Copyleaks against drafts, plus manual-paste checks

@@ -13,7 +13,7 @@ Source unique : `Recherche/pipeline/mods/pipeline` (dépôt git `recherche-emplo
 - `hooks/enchainement.ts` : étapes (`STEPS`), `promptFor`, `lancer`, suggestions, `nextStep()` (Évalué+In progress → postuler, CV prêt → remplir, Candidaté sans contact noté → contacter, Entretien → prep), gestionnaires `turn.complete` et `command.run`.
 - `hooks/panneau.tsx` : rendu du panneau Pipeline.
 - Règles du validateur : une fonction qui reçoit `$` et sert dans un autre fichier est une déclaration `function` (pas une fonction fléchée) ; chaque fichier déclare lui-même les atomes qu'il lit ou écrit (même clé = même état) ; un seul gestionnaire `prompt.submit`.
-- `hooks/garde.ts` : garde-fou des envois (accord du chat `armerAccord`, confirmation par action, plafond d'envois, sous-agents de lecture), appelé par `register.tsx`.
+- `hooks/garde.ts` : garde-fou des envois (accord du chat `armerAccord`, confirmation par action, sous-agents de lecture), appelé par `register.tsx`.
 - `hooks/actions.ts` : reconnaissance des actions externes (`externalAction`, `isFinalAction`, `accordCouvre`, `urlSuspecte`, `jsRisque`) et droits des sous-agents (`readOnlyDenied`, listes blanches shell et écriture), utilisée par `garde.ts`.
 - `hooks/quality.ts` : rédaction économe `rediger` (cascade haiku → sonnet → opus, contrôles `check`, juge, voix). `hooks/utilisateur.ts` : configuration `utilisateur.json` (`chargerUtilisateur`, `utilisateur()`, `racine()`).
 - `hooks/enveloppes.ts` : SVG des enveloppes. `types/index.d.ts` : contrat `$.state`.

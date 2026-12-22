@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "deny": ["Edit", "MultiEdit", "NotebookEdit", "PowerShell", "Monitor"]
+    "deny": ["Edit", "NotebookEdit", "PowerShell", "Monitor"]
   },
   "hooks": {
     "PreToolUse": [

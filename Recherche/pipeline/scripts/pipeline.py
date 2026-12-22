@@ -24,6 +24,7 @@ Usage (depuis le dossier Recherche) :
   python3 pipeline/scripts/pipeline.py gmail-query [jours] requete Gmail sur les contacts des offres actives
   python3 pipeline/scripts/pipeline.py reponses <fichier.json>  reponses classees -> decisions en attente
   python3 pipeline/scripts/pipeline.py reponse-ok <thread>      decision prise sur une reponse
+  python3 pipeline/scripts/pipeline.py texte <docx|md>                texte d'un document, un paragraphe numerote par ligne, lecture seule (sous-agents)
   python3 pipeline/scripts/pipeline.py check <docx|md> [source.docx ...] [--offre offre.md]  controle qualite (chiffres hors sources ; l'offre n'est pas une source)
   python3 pipeline/scripts/pipeline.py validate <fichier.json> [type]  contrat d'un fichier d'echange (pipeline/schemas/ ;
                                      type deduit du nom : evaluation, matrice, set, prospection, reponses), lecture seule
@@ -96,6 +97,7 @@ def analyseur():
     c('reponses', 'fichier')
     c('reponse-ok', 'thread')
     c('check', 'doc', (('reste',), {'nargs': argparse.REMAINDER}))
+    c('texte', 'doc')
     c('validate', 'fichier', facultatif('type'))
     c('brief', 'id', (('etape',), {'choices': ['evaluation', 'cv']}))
     c('check-criteres')
@@ -144,6 +146,7 @@ COMMANDES = {
     'reponses': lambda a: gmail.reponses(a.fichier),
     'reponse-ok': lambda a: gmail.reponse_ok(a.thread),
     'check': lambda a: controles.check_doc(a.doc, *a.reste),
+    'texte': lambda a: print('\n'.join(f'{i} | {t}' for i, t in enumerate(controles.doc_text(a.doc).split('\n')) if t.strip())),
     'validate': lambda a: contrats.validate(a.fichier, a.type),
     'brief': lambda a: contrats.brief(a.id, a.etape),
     'check-criteres': lambda a: commun._print({'ok': True, 'cles': sorted(commun._yaml() or {})}),  # YAML lisible (sans py -c)

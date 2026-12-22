@@ -230,10 +230,21 @@ def export_dashboard():
     rows = ([{'table': 'offre', **o} for o in offres] + [{'table': 'echeance', **e} for e in ech] +
             [{'table': 'palier', **p} for p in pal] + [{'table': 'reponse', **r} for r in rep] + [{'table': 'stat', **x} for x in s] +
             [{'table': 'critere', **c} for c in crit_rows] + [{'table': 'parametre', **x} for x in parametres_rows()] +
-            [{'table': 'entretien', **e} for e in itw_rows])
+            [{'table': 'entretien', **e} for e in itw_rows] +
+            [{'table': 'version', 'version': version_mod(), 'exporte': commun.now()[:16].replace('T', ' ')}])
     commun._write_text(os.path.join(out, 'pipeline.json'), json.dumps(rows, ensure_ascii=False))
     print(json.dumps({'offres': len(offres), 'echeances': len(ech), 'paliers': len(pal), 'reponses': len(rep), 'stats': len(s),
                       'fichier': os.path.join(out, 'pipeline.json')}))
+
+
+def version_mod():
+    """Numero du mod pipeline (plugin.json), affiche en tete du tableau de bord ; '' si illisible."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'mods', 'pipeline', '.claude-plugin', 'plugin.json')
+    try:
+        with open(p, encoding='utf-8') as f:
+            return str(json.load(f).get('version', ''))
+    except (OSError, ValueError):
+        return ''
 
 
 def _days_since(d):

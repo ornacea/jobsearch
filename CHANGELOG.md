@@ -1,4 +1,4 @@
 # Journal des versions
 
-## 0.15.6 — 2026-12-11
+## 0.17.0 — 2026-12-22
 - Version publique.

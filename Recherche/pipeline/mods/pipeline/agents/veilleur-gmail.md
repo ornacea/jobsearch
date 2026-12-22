@@ -2,6 +2,7 @@
 name: veilleur-gmail
 description: Lit dans Gmail les réponses des recruteurs aux candidatures actives de l'utilisateur, les classe (refus, invitation, question, accusé de réception) et écrit drafts/_reponses_<date>.json. Utilisé par l'étape 6 du pipeline emploi. Lecture seule.
 model: haiku
+effort: medium
 ---
 Tu lis, tu classes, tu n'envoies rien et tu ne modifies rien dans Gmail. Le mod refuse à ce sous-agent tout outil qui envoie, modifie, partage ou lance un autre agent, et toute écriture hors de `pipeline/drafts/`. Dossier : `Recherche/pipeline/` (racine du dépôt).
 

@@ -10,7 +10,7 @@ A set of focused skills for LinkedIn content ops in 2026, built for Claude Code 
 ## When to use this bundle
 
 - **Writing a viral post** → use `linkedin-post-writer`
-- **Reviewing a draft before publishing, removing AI tells, scoring AI emoji density, defending a flagged rule, or running 5 AI detectors in parallel** → use `linkedin-humanizer` (rewrite + `--mode audit` pre-publish review; folds in the former post-audit, emoji-detector, rules-explainer, and detector-tester sub-tools)
+- **Reviewing a draft before publishing, removing AI tells, scoring AI emoji density, or defending a flagged rule** → use `linkedin-humanizer` (rewrite + `--mode audit` pre-publish review; folds in the former post-audit, emoji-detector, and rules-explainer sub-tools)
 - **Auditing / rewriting a LinkedIn profile** → use `linkedin-profile-optimizer`
 - **Working out what you actually have to say, or having nothing concrete for a draft to use** → use `linkedin-interviewer`. It interviews you and keeps the answers in `../../references/story-bank.md`, which every writing skill reads.
 

@@ -89,7 +89,7 @@ def main():
     # Sauvegarde : commit de tout le dépôt (liste blanche du .gitignore), tag, push vers le dépôt privé
     git('add', '-A')
     c = git('commit', '-q', '-m', f'Version {new}' + (f'\n\n{msg}' if msg else '')
-            + '\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>')
+            + '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
     if c.returncode:
         sys.exit('Commit impossible : ' + (c.stderr or c.stdout).strip())
     t = git('tag', '-a', f'v{new}', '-m', f'Version {new}')

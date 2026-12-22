@@ -26,7 +26,8 @@ const JS_TOOL = /(Claude_Browser__javascript_tool|claude-in-chrome__javascript_t
 // (« ['sub'+'mit'] », échappements, eval, atob). Un script qui ne fait que lire la page ou saisir des valeurs
 // (value, input/change/blur, DataTransfer) reste une étape préparatoire : il remplit un formulaire en shadow DOM
 // (SmartRecruiters, Workday) que les références d'accessibilité ne voient pas.
-const JS_RISQUE = /\.click\s*\(|\bclick\b['"`]|Mouse\s*Event|Pointer\s*Event|submit|requestSubmit|['"`](Enter|Return|NumpadEnter)['"`]|keyCode\s*:\s*13|\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeerConnection|\bImage\s*\(|\bAudio\s*\(|\.src\b|\bsrc\s*=|href|\baction\b|formAction|location|\bopen\s*\(|postMessage|\bimport\s*\(|Worker|\bnavigator\b|innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write|createElement\s*\(\s*(?!['"`]input['"`]\s*\))|setAttribute\s*\(\s*['"`](src|href|action|formaction|on\w+)|\bon\w+\s*=|\beval\b|Function\s*\(|setTimeout\s*\(\s*['"`]|setInterval\s*\(\s*['"`]|atob|fromCharCode|\\x[0-9a-f]{2}|\\u[0-9a-f{]|\[\s*['"`][^\]]*['"`]\s*\+|\[\s*`|\b(window|globalThis|self|top|parent|opener|frames)\s*\[|document\s*\[|cookie|localStorage|sessionStorage|indexedDB|\bcaches\b/i
+// « href » : seule l'affectation (« a.href = ») fait partir quelque chose ; lire un lien (« a.href », « [href*="/in/"] ») ne fait que lire.
+const JS_RISQUE = /\.click\s*\(|\bclick\b['"`]|Mouse\s*Event|Pointer\s*Event|submit|requestSubmit|['"`](Enter|Return|NumpadEnter)['"`]|keyCode\s*:\s*13|\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeerConnection|\bImage\s*\(|\bAudio\s*\(|\.src\b|\bsrc\s*=|\.href\s*(=(?!=)|\+=)|\bhref\s*:|\baction\b|formAction|location|\bopen\s*\(|postMessage|\bimport\s*\(|Worker|\bnavigator\b|\.(inner|outer)HTML\s*(=(?!=)|\+=)|insertAdjacentHTML|document\s*\.\s*write|createElement\s*\(\s*(?!['"`]input['"`]\s*\))|setAttribute\s*\(\s*['"`](src|href|action|formaction|on\w+)|\bon\w+\s*=|\beval\b|Function\s*\(|setTimeout\s*\(\s*['"`]|setInterval\s*\(\s*['"`]|atob|fromCharCode|\\x[0-9a-f]{2}|\\u[0-9a-f{]|\[\s*['"`][^\]]*['"`]\s*\+|\[\s*`|\b(window|globalThis|self|top|parent|opener|frames)\s*\[|document\s*\[|cookie|localStorage|sessionStorage|indexedDB|\bcaches\b/i
 
 /** Motif de risque d'un script exécuté dans la page, ou null s'il ne fait que lire ou saisir des valeurs. */
 export function jsRisque(code: unknown): string | null {
@@ -34,8 +35,35 @@ export function jsRisque(code: unknown): string | null {
   return m ? m[0].trim().slice(0, 40) : null
 }
 
-/** Description du script pour la confirmation : « Envoyer ? » s'il peut faire partir quelque chose, « Préparer » sinon. */
-function jsAction(code: unknown): string {
+// ---------- scripts LinkedIn figés (skills/pipeline-emploi/linkedin/<nom>.js) ----------
+// Relus une fois et versionnés : un script soumis tel quel (au caractère près, fins de ligne et espaces de bord exceptés)
+// est reconnu ; les préparatoires (lire, ouvrir la fenêtre, ajouter la note) passent sans question, l'envoi reste confirmé.
+// Un seul caractère changé : la règle générale s'applique.
+export const NOMS_SCRIPTS_LINKEDIN = ['lire-visiteurs', 'invitation-ouvrir', 'invitation-ajouter-note', 'invitation-lire', 'invitation-envoyer'] as const
+const SCRIPTS_FINALS = new Set<string>(['invitation-envoyer'])
+let SCRIPTS = new Map<string, string>() // texte normalisé → nom
+const normaliser = (c: unknown) => String(c ?? '').replace(/\r\n?/g, '\n').trim()
+
+/** Fixe les scripts reconnus (lus dans le dossier du mod installé par garde.ts, ou donnés par les tests). Noms hors liste ignorés. */
+export function setScriptsLinkedIn(fichiers: Record<string, string>): void {
+  const m = new Map<string, string>()
+  for (const nom of NOMS_SCRIPTS_LINKEDIN) {
+    const t = normaliser(fichiers[nom])
+    if (t) m.set(t, nom)
+  }
+  SCRIPTS = m
+}
+
+/** Nom du script LinkedIn figé dont le code est exactement celui-ci, sinon null. */
+export function scriptLinkedIn(code: unknown): string | null {
+  return SCRIPTS.get(normaliser(code)) ?? null
+}
+
+/** Description du script pour la confirmation : « Envoyer ? » s'il peut faire partir quelque chose, « Préparer » sinon ;
+ *  null pour un script LinkedIn figé préparatoire. */
+function jsAction(code: unknown): string | null {
+  const connu = scriptLinkedIn(code)
+  if (connu) return SCRIPTS_FINALS.has(connu) ? `Envoyer : invitation LinkedIn avec note (script figé ${connu})` : null
   const t = String(code ?? '').replace(/\s+/g, ' ').slice(0, 120)
   const r = jsRisque(code)
   // Le code n'est pas recopié dans « Préparer » : un mot du script (« confirm-email ») le ferait passer pour un geste final.
@@ -98,7 +126,8 @@ const ARGS = String.raw`(\s+[^;&|\`<>\r\n$]*)?`
 const SHELL_OK = [
   // scripts du dépôt seulement (pas un script écrit à l'instant dans drafts/) ; ni -c ni -m
   new RegExp(String.raw`^${CD}(py(\.exe)?\s+-3|python3?(\.exe)?)\s+(?<q>"?)(\.[\\/]|[A-Za-z]:[\\/]([\w .-]+[\\/])*|\/([\w .-]+\/)*)?((Recherche[\\/])?pipeline[\\/]scripts[\\/][\w-]+\.py|\.claude[\\/]skills[\\/][\w\\/-]+\.py)\k<q>${ARGS}$`, 'i'),
-  new RegExp(String.raw`^${CD}markitdown${ARGS}$`, 'i'),
+  // markitdown nu, ou par son chemin complet (souvent hors du PATH sous Windows : ...\Python3xx\Scripts\markitdown.exe)
+  new RegExp(String.raw`^${CD}(&\s*)?(?<m>"?)([A-Za-z]:[\\/]([\w .()-]+[\\/])*|\/([\w .()-]+\/)*)?markitdown(\.exe)?\k<m>${ARGS}$`, 'i'),
   new RegExp(String.raw`^${CD}soffice\s+--headless\s+--convert-to\s+pdf${ARGS}$`, 'i'),
 ]
 // PDF par Word (redacteur-cv) : script PowerShell qui pilote Word et rien d'autre.
@@ -110,7 +139,7 @@ export function shellAutorise(agentType: string, tool: string, command: string):
   const c = command.trim()
   if (/(^|[\\/\s"'])\.\.([\\/\s"']|$)/.test(c)) return false
   // Un script posé dans un dossier où le sous-agent peut écrire n'est pas un script du dépôt.
-  if (/(drafts|Candidatures)[\\/][^\s"']*\.py\b/i.test(c)) return false
+  if (/(drafts|Candidatures)[\\/][^\s"']*\.(py|exe|ps1|bat|cmd)\b/i.test(c)) return false
   if (/\$\(|`|\r|\n/.test(c) && !(tool === 'PowerShell' && REDACTEUR.test(agentType) && WORD_COM.test(c))) return false
   if (SHELL_OK.some(r => r.test(c))) return true
   return tool === 'PowerShell' && REDACTEUR.test(agentType) && WORD_COM.test(c) && !PS_DANGER.test(c) && !NET_CMD.test(c)
@@ -198,16 +227,6 @@ export function isSelfOnly(input: Record<string, unknown>): boolean {
   })
 }
 
-// Actions de maintenance (commandes shell : git, gh, npx ; publication d'artefact ; corbeille Gmail ; lecture d'URL) :
-// toujours confirmées, mais hors du plafond d'envois, qui sert au rythme humain des envois vers des personnes.
-const HORS_PLAFOND = /^(Bash|PowerShell|mcp__terminal__run_in_terminal)$/
-
-/** Vrai si l'action compte dans le plafond d'envois par session : un envoi vers des personnes (mail, invitation, partage,
- *  geste dans une page : LinkedIn, formulaire de candidature, script de page). */
-export function compteDansPlafond(tool: string): boolean {
-  return !(HORS_PLAFOND.test(tool) || ARTIFACT_PUB.test(tool) || GMAIL_TRASH.test(tool) || URL_TOOL.test(tool))
-}
-
 /** Vrai pour le geste final d'une action externe (envoi, soumission), faux pour une étape préparatoire. */
 export function isFinalAction(what: string): boolean {
   return what.startsWith('Envoyer un e-mail') || / l'événement Agenda « /.test(what) || FINAL_RE.test(what)
@@ -263,7 +282,7 @@ export function externalAction(tool: string, input: Record<string, unknown>): st
       continue
     }
     if (/file_upload|upload_image/.test(name)) { found.push('Envoyer un fichier dans la page'); continue }
-    if (/javascript_tool/.test(name)) { found.push(jsAction(a.text)); pageChangee = true; continue }
+    if (/javascript_tool/.test(name)) { const j = jsAction(a.text); if (j) found.push(j); pageChangee = true; continue }
     // Saisie longue (form_input, type) : la page la lit pendant la frappe ; à confirmer comme une étape préparatoire.
     const saisie = name === 'form_input' ? String(a.value ?? '') : a.action === 'type' ? String(a.text ?? '') : ''
     if (saisie.length > SAISIE_MAX) found.push(`Préparer : saisie de ${saisie.length} caractères dans la page`)

@@ -144,6 +144,14 @@ def job_ref(link):
     if not link:
         return None
     s = str(link)
+    # LinkedIn : numero d'offre dans currentJobId= ou /jobs/view/[slug-]<id> ; une page de recherche
+    # (jobs/search, geoId=, keywords=) sans currentJobId n'identifie aucune offre : le geoId n'est pas un numero d'offre
+    m = re.search(r'currentJobId=(\d{6,})', s) or re.search(r'/jobs/view/(?:[^/?#]*-)?(\d{6,})', s) \
+        or re.search(r'jobPosting/(\d{6,})', s)
+    if m:
+        return m.group(1)
+    if re.search(r'linkedin\.com/jobs/(search|collections)|[?&](geoId|keywords)=', s):
+        return None
     m = re.search(r'jk=([0-9a-f]{8,})', s) or re.search(r'(\d{8,})', s)
     return m.group(1) if m else None
 

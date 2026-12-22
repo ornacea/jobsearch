@@ -137,6 +137,7 @@ async function publierCarte($: EngineInterface, quand: string, nom: string): Pro
       description: 'Carte des Paramètres',
       subagentType: 'general-purpose',
       model: 'haiku',
+      effort: 'low',
       prompt: `Tâche mécanique, ne fais rien d'autre. Publier l'export ${copie} dans le tableau de bord ${DASHBOARD_URL}.\n` +
         `1. Artifact, action publish, url ${DASHBOARD_URL}, asset: true, file_path ${copie}. Note l'url /_blob/... renvoyée.\n` +
         `2. ArtifactData, action get, url ${DASHBOARD_URL}, collection datasets, doc_id pipeline : note sa version.\n` +
@@ -315,7 +316,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Garde-fou des envois (confirmation, plafond, sous-agents de lecture) : garde.ts
+  // Garde-fou des envois (confirmation, sous-agents de lecture) : garde.ts
   enregistrerGarde(on)
 
   // Enchaînement des étapes (fin de tour, commandes /…) et panneau : enchainement.ts, panneau.tsx

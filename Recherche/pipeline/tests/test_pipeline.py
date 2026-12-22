@@ -260,6 +260,15 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(mirror['archived_counts'], {'Refus': 1})
         self.assertTrue(any(f.startswith('pipeline_') for f in os.listdir(os.path.join(self.tmp, 'backups'))))
 
+    def test_job_ref_ignore_le_geoid(self):
+        jr = self.m.commun.job_ref
+        recherche = 'https://www.linkedin.com/jobs/search/?keywords=Managing%20Director&geoId=106693272&f_TPR=r259200'
+        self.assertIsNone(jr(recherche))
+        self.assertEqual(jr(recherche + '&currentJobId=4512345678'), '4512345678')
+        self.assertEqual(jr('https://www.linkedin.com/jobs/view/directeur-general-at-exemple-4498765432/'), '4498765432')
+        self.assertEqual(jr('https://www.linkedin.com/jobs/view/4498765432/'), '4498765432')
+        self.assertEqual(jr('https://fr.indeed.com/viewjob?jk=0123abcd4567ef89'), '0123abcd4567ef89')
+
     def test_set_et_show(self):
         self.m.commun.save_state(sample())
         quiet(self.m.edition.set_fields, '2', ['next_action=Relancer X'])
@@ -388,6 +397,9 @@ class ExportTest(unittest.TestCase):
             r = [x for x in rows if x.get('table') == 'offre' and x.get('id') == '5']
             self.assertEqual(len(r), 1)
             self.assertEqual(r[0]['entreprise'], '(entreprise inconnue)')
+            v = [x for x in rows if x.get('table') == 'version']
+            self.assertEqual(len(v), 1)
+            self.assertRegex(v[0]['version'], r'^\d+\.\d+\.\d+$')
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -631,6 +643,59 @@ GARDE = os.path.join(os.path.dirname(ROOT), '.claude', 'hooks', 'garde_pipeline.
 
 
 @unittest.skipUnless(os.path.exists(GARDE), 'garde-fou absent')
+class VeilleVusTest(unittest.TestCase):
+    """seen.md alimenté sans modèle après la passe (scan_linkedin.py vus) ; ordre des requêtes du scan."""
+    RAPPORT = ('# Veille\n\n## Offres retenues\n\n### 1. Chef de Projet, Acme : score estimé 80/100 (4/5, GO)\n'
+               '- Lieu : Lyon, FR. Publiée il y a 2 h, 12 candidats. Salaire : non affiché.\n'
+               '- Lien : https://www.linkedin.com/jobs/view/4400000001/\n\n## Offres écartées\n')
+
+    def setUp(self):
+        import scan_linkedin
+        self.s = scan_linkedin
+        self.tmp = tempfile.mkdtemp()
+        self.avant = (scan_linkedin.VEILLE, list(scan_linkedin.COMBOS))
+        scan_linkedin.VEILLE = self.tmp
+        self.seen = os.path.join(self.tmp, 'seen.md')
+
+    def tearDown(self):
+        self.s.VEILLE, self.s.COMBOS[:] = self.avant
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def vus(self, run='2026-01-15-8h'):
+        from types import SimpleNamespace
+        quiet(self.s.cmd_vus, SimpleNamespace(run=run))
+        return Path(self.seen).read_text(encoding='utf-8').splitlines()
+
+    def test_retenues_et_fiches_lues_ajoutees_une_seule_fois(self):
+        Path(self.seen).write_text('# Vues\n\n2026-01-14 | X | Y | Z | https://www.linkedin.com/jobs/view/4400000009', encoding='utf-8')
+        Path(self.tmp, 'veille-2026-01-15.md').write_text(self.RAPPORT, encoding='utf-8')
+        Path(self.tmp, 'veille-2026-01-10.md').write_text(self.RAPPORT.replace('4400000001', '4400000005'), encoding='utf-8')
+        sp = self.s.paths('2026-01-15-8h')[0]
+        self.s.save(sp, {'done': [], 'requests': 0, 'errors': 0, 'err429': 0, 'lues': {
+            '4400000001': ['Acme', 'Chef de Projet', 'Lyon'], '4400000002': ['A | B', 'Titre\ncoupé', 'Paris'],
+            '4400000009': ['X', 'Y', 'Z']}})
+        lignes = self.vus()
+        self.assertEqual(lignes[2:], [
+            '2026-01-14 | X | Y | Z | https://www.linkedin.com/jobs/view/4400000009',
+            '2026-01-15 | Acme | Chef de Projet | Lyon | https://www.linkedin.com/jobs/view/4400000001/',
+            '2026-01-15 | A B | Titre coupé | Paris | https://www.linkedin.com/jobs/view/4400000002'])
+        self.assertEqual(self.vus(), lignes)  # relancé : rien de plus
+
+    def test_sans_seen_ni_scan(self):
+        Path(self.tmp, 'veille-2026-01-15-18h.md').write_text(self.RAPPORT, encoding='utf-8')
+        lignes = self.vus('2026-01-15-18h')
+        self.assertTrue(lignes[0].startswith('# Offres'))
+        self.assertEqual(len(lignes), 3)
+
+    def test_ordre_complet_premieres_pages_d_abord(self):
+        self.s.COMBOS[:] = [(t, p, d) for d in (0, 25) for t in 'abc' for p in 'xy']
+        for run in ('2026-01-15-8h', '2026-01-15-18h', 'r'):
+            o = self.s.ordre(run, set())
+            self.assertEqual(sorted(o), list(range(12)))
+            self.assertEqual({self.s.COMBOS[i][2] for i in o[:6]}, {0})
+        self.assertNotIn(3, self.s.ordre('r', {3}))
+
+
 class ContratsTest(unittest.TestCase):
     """Fichiers échangés entre sous-agents et pipeline.py : contrat de pipeline/schemas/, refusé avant toute écriture."""
     CRIT = {'criteres': {'secteur': {'poids': 2, 'bareme': {0: 'x', 0.5: 'y', 1: 'z'}}, 'adequation_parcours': {'poids': 1}},

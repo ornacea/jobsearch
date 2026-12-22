@@ -108,7 +108,7 @@ deck (Slides artifact or pptx skill) only if they want to bring one.
 
 ### 6. Check and hand back
 - Figures match the Story Bank and the CV that was sent, quoted exactly.
-- Run `linkedin-humanizer --mode audit` on the pitch and answers: they must sound spoken.
+- Run `humanizer-candidature` (audit) on the pitch and answers: they must sound spoken.
 - Export .docx and .html to PDF (Word via COM for .docx; see the candidature skill).
 - Update the offer through `pipeline.py set <id> --from Recherche/pipeline/drafts/<id>/set.json` (file written with the Write tool: status, next_action, interviews; never interview or offer text on a command line), then `pipeline.py sync` to re-export the tracker (read-only; never edit the .xlsx).
 - Hand back: files created, the key message, the 3 hardest questions, and the gap to own.

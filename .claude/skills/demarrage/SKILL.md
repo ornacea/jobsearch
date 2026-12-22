@@ -26,7 +26,7 @@ Créer les dossiers manquants : `CV/`, `Recherche/Candidatures/`, `Recherche/Vei
 ## 1. Installation technique
 
 1. Dépendances : `py -3 -m pip install --user -r Recherche/pipeline/requirements.txt` (demander avant de lancer).
-2. `.claude/settings.json` : copier `.claude/settings.example.json` et remplacer `<chemin absolu du dépôt>` par le chemin réel de la racine (sortie de `pwd`).
+2. `.claude/settings.json` : copier `.claude/settings.example.json` et remplacer `<chemin absolu du dépôt>` par le chemin réel de la racine, avec des `/` (ex. `C:/Users/moi/jobsearch` ; un `\` seul rend le JSON invalide).
 3. Mod : `claude plugin marketplace add ./Recherche/pipeline/mods` puis `claude plugin install pipeline@recherche-emploi-local` (demander avant ; l'app doit être redémarrée ensuite, on peut continuer les blocs suivants avant).
 
 ## 2. Identité et contact → `utilisateur.json`

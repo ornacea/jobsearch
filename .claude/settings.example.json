@@ -3,7 +3,7 @@
     "recherche-emploi-local": {
       "source": {
         "source": "directory",
-        "path": "<chemin absolu du dépôt>\Recherche\pipeline\mods"
+        "path": "<chemin absolu du dépôt>/Recherche/pipeline/mods"
       }
     }
   },

@@ -133,7 +133,7 @@ Global voice rules: see `../linkedin-marketing/SKILL.md` §Voice rules. Addition
 - Never introduce sincerity markers, hedges, or confessional frames. If the draft needs a vulnerable beat, ask for a dated fact and state it flat.
 - Keep the user's sentence-level voice quirks (lowercase starts, `..` soft pauses, one em dash, one natural triad).
 - Negative parallelism ("It's not X, it's Y" and its other 5 forms) is stripped on a single hit by the strict tier, because it is reach-negative on LinkedIn (-4.9%, vendor data).
-- Never promise detector results. If the user asks "will this pass GPTZero," answer honestly: nobody can promise that, the score on a 200-word post is noise, and the sub-tool `sub-skills/detector-tester.md` exists to demonstrate the spread, not to certify a draft.
+- Never promise detector results. If the user asks "will this pass GPTZero," answer honestly: nobody can promise that and the score on a 200-word post is noise.
 
 ## Tier rationale (short version)
 
@@ -141,7 +141,7 @@ The forensic tier exists because oaicite tokens, knowledge-cutoff disclaimers, a
 
 For per-rule justification and famous human defenders, see `sub-skills/rules-explainer.md` (and the rule index at `references/rules-explainer.md`). For the V3 evidence and confidence labels, see `references/tier-rationale.md` §V3.
 
-For the unreliability of AI detectors generally (61.3% false positive on TOEFL essays per Stanford 2023; 92-95% catch rate on prompt-style humanizers per VUB 2026), see `sub-skills/detector-tester.md`. Run it via `python3 scripts/test_detectors.py --text "..." --demo` (offline) or with paid keys configured in `scripts/detectors.env.example`. It documents disagreement; it does not certify drafts.
+AI detectors are unreliable: 61.3% false positives on TOEFL essays (Stanford 2023). Never upload a draft to one.
 
 For emoji-pattern detection (lightbulb, rocket, sparkles signature), see `sub-skills/emoji-detector.md` and the per-emoji frequency table at `references/emoji-patterns.md`.
 
@@ -158,19 +158,13 @@ See `references/examples.md` for worked examples.
 - `references/tier-rationale.md` — long-form per-rule justification plus the V3 evidence section
 - `references/rules-explainer.md` — machine-readable index of every rule with citations
 - `references/emoji-patterns.md` — AI-correlated emoji frequency table
-- `references/detector-list.md` — supported AI detectors with API endpoints and accuracy notes
 - `references/audit-ai-tells.md` — blacklist + regex used in audit mode
 - `references/audit-checklist.md` — 20-point pre-publish checklist with thresholds
 - `references/audit-examples.md` — worked audit examples
 - `sub-skills/post-audit.md` — pre-publish audit workflow (detection-only, no rewrite)
 - `sub-skills/rules-explainer.md` — when to defend a flagged rule (em dash, rule of three, passive voice)
 - `sub-skills/emoji-detector.md` — scan / score / suggest workflow for emoji density
-- `sub-skills/detector-tester.md` — run text through 5 AI detectors in parallel and report disagreement
 - `sub-skills/voice-profile.md` — build/update the user's Voice & Brand Profile (`--mode profile`); the filled `../../references/voice-profile.md` is then read by every writing skill so drafts match the user's real voice
-- `scripts/test_detectors.py` — runs the parallel detector test (supports `--demo` for offline mode)
-- Detector-script deps: `requests`, optionally `python-dotenv`; there is no requirements file
-- `scripts/test_detectors.py` is the only code in this bundle that sends your text to third parties: it uploads the draft to each hosted detector you hold a key for. See the disclosure at the top of `sub-skills/detector-tester.md` before running it.
-- `scripts/detectors.env.example` — template for the 5 detector API keys
 
 ## Related skills
 

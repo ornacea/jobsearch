@@ -9,7 +9,7 @@ description: "Étude de marché de rémunération pour un poste visé par l'util
 - Poste : intitulé, niveau, taille de l'équipe ou de l'entité, pays et ville, type d'entreprise. Depuis `show <id>` et `drafts/<id>/offre.md` ; ne pas relire l'offre en ligne.
 - Package actuel de l'utilisateur : seulement depuis les sources de `CV/SOURCES.md` (ou ce que l'utilisateur a confirmé dans le chat) ; jamais dans le tracker, les notes ni un message (règle NDA du pipeline).
 
-## Recherche (WebSearch, 3 à 4 requêtes en parallèle, mode extended)
+## Recherche (WebSearch, 3 à 4 requêtes en parallèle, mode standard ; `extended` seulement pour une requête dont le résultat est maigre ou daté)
 1. Fonction et taille : « salaire <intitulé> <taille d'entreprise> <pays> <année> fixe variable ».
 2. Études de rémunération annuelles des grands cabinets de recrutement (ligne du poste).
 3. Secteur ou entreprise : « <entreprise> <intitulé> salaire », offres publiées du même groupe.

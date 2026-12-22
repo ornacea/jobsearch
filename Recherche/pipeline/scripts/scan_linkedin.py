@@ -9,9 +9,11 @@ Usage (une commande Bash par appel, au premier plan) :
   py -3 scan_linkedin.py status --run 2026-01-15-matin
   py -3 scan_linkedin.py list   --run 2026-01-15-matin      # annonces absentes de seen.md, une ligne chacune
   py -3 scan_linkedin.py job    --run 2026-01-15-matin <id> [<id> ...]   # fiches détaillées, même budget
+  py -3 scan_linkedin.py vus    --run 2026-01-15-matin      # après le rapport : alimente seen.md (lancé par veille_auto.ps1)
 Fichiers : Veille/scan/<run>/state.json et cards.json.
 """
 import argparse
+import glob
 import html
 import json
 import os
@@ -21,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 
@@ -39,7 +42,8 @@ def _prospection():
 _P = _prospection()
 TITLES = list(_P.get('postes_linkedin') or _P.get('postes') or [])
 PLACES = list(_P.get('lieux_linkedin') or [])  # libellés de lieu LinkedIn (ex. « Île-de-France », « European Union »)
-COMBOS = [(t, p, s) for t in TITLES for p in PLACES for s in (0, 25)]
+# Première page de toutes les recherches d'abord : un scan arrêté par un 429 a vu plus de recherches différentes.
+COMBOS = [(t, p, s) for s in (0, 25) for t in TITLES for p in PLACES]
 VEILLE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Veille'))
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
 SEARCH_URL = ('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=%s&%s'
@@ -157,11 +161,25 @@ def seen_ids():
         return set(re.findall(r'(\d{9,11})', f.read()))
 
 
+def ordre(run, faites):
+    """Requêtes restantes : premières pages puis suivantes, départ décalé selon la passe.
+
+    Un scan partiel ne laisse ainsi pas de côté toujours les mêmes intitulés et lieux.
+    """
+    n = len(COMBOS)
+    if not n:
+        return []
+    moitie = (n + 1) // 2
+    d = zlib.crc32(run.encode()) % moitie
+    pages1 = [(d + k) % moitie for k in range(moitie)]
+    return [i for i in pages1 + [moitie + i for i in pages1 if moitie + i < n] if i not in faites]
+
+
 def cmd_next(a):
     sp, cp, st, cards = load_run(a.run)
     t0, n = time.time(), 0
     faites = set(st['done'])
-    pending = [i for i in range(len(COMBOS)) if i not in faites]
+    pending = ordre(a.run, faites)
     stop = ''
     pool = ThreadPoolExecutor(WORKERS)
     k = 0
@@ -214,7 +232,8 @@ def cmd_list(a):
 
 
 def cmd_job(a):
-    paths(a.run)  # crée le dossier de la passe
+    sp, _, st, cards = load_run(a.run)
+    lues = st.setdefault('lues', {})  # fiches lues : reprises dans seen.md par « vus »
     t0 = time.time()
     faits = []
     for jid in a.ids:
@@ -225,10 +244,14 @@ def cmd_job(a):
         if code != 200:
             print('===== %s : erreur HTTP %s' % (jid, code))
         else:
+            titre = grab(r'top-card-layout__title[^>]*>(.*?)</h2>', txt)
+            societe = (grab(r'topcard__org-name-link[^>]*>(.*?)</a>', txt)
+                       or grab(r'topcard__flavor[^>]*>(.*?)</span>', txt))
+            lieu = grab(r'topcard__flavor--bullet[^>]*>(.*?)</span>', txt)
+            c = cards.get(jid) or {}
+            lues[jid] = [societe or c.get('company', ''), titre or c.get('title', ''), lieu or c.get('location', '')]
             print('===== %s | %s | %s | %s | %s | %s' % (
-                jid, grab(r'top-card-layout__title[^>]*>(.*?)</h2>', txt),
-                grab(r'topcard__org-name-link[^>]*>(.*?)</a>', txt) or grab(r'topcard__flavor[^>]*>(.*?)</span>', txt),
-                grab(r'topcard__flavor--bullet[^>]*>(.*?)</span>', txt),
+                jid, titre, societe, lieu,
                 grab(r'posted-time-ago__text[^>]*>(.*?)</span>', txt),
                 grab(r'num-applicants__caption[^>]*>(.*?)</(?:span|figcaption)>', txt)))
             crit = grab(r'description__job-criteria-list[^>]*>(.*?)</ul>', txt)
@@ -236,15 +259,68 @@ def cmd_job(a):
                 print('Critères : ' + crit[:300])
             print(grab(r'show-more-less-html__markup[^>]*>(.*?)</div>', txt)[:a.chars])
         time.sleep(PAUSE)
+    save(sp, st)
     reste = [j for j in a.ids if j not in faits]
     print('----- fiches lues %d en %d s%s' % (len(faits), time.time() - t0,
                                              (' | non lues, relancer job avec : ' + ' '.join(reste)) if reste else ''))
 
 
+RAPPORT = re.compile(r'veille-(\d{4}-\d\d-\d\d)(?:-\d+h)?\.md')
+
+
+def rapports_a_reprendre(depuis):
+    """Rapports de veille datés du dernier jour noté dans seen.md ou après (rattrape les passes non notées)."""
+    out = []
+    for f in sorted(glob.glob(os.path.join(VEILLE, 'veille-*.md'))):
+        m = RAPPORT.fullmatch(os.path.basename(f))
+        if m and m.group(1) >= depuis:
+            out.append((m.group(1), f))
+    return out
+
+
+def cmd_vus(a):
+    """Ajoute à seen.md les offres retenues des rapports et les fiches lues de la passe, sans doublon."""
+    import parse_veille
+    p = os.path.join(VEILLE, 'seen.md')
+    texte = ''
+    if os.path.exists(p):
+        with open(p, encoding='utf-8') as f:
+            texte = f.read()
+    connus = seen_ids()
+    dates = re.findall(r'^(\d{4}-\d\d-\d\d) \|', texte, re.MULTILINE)
+    m = re.match(r'\d{4}-\d\d-\d\d', a.run)
+    jour = m.group(0) if m else time.strftime('%Y-%m-%d')
+    candidats = []
+    for date, f in rapports_a_reprendre(max(dates) if dates else jour):
+        candidats += [(date, o['company'], o['role'], o['location'], o['link']) for o in parse_veille.parse_rapport(f)]
+    for jid, (societe, titre, lieu) in load_run(a.run)[2].get('lues', {}).items():
+        candidats.append((jour, societe, titre, lieu, 'https://www.linkedin.com/jobs/view/' + jid))
+    lignes = []
+    for date, *champs, lien in candidats:
+        ids = re.findall(r'\d{9,11}', lien or '')
+        if not lien or (ids and ids[-1] in connus) or (not ids and lien in texte):
+            continue
+        connus.update(ids[-1:])
+        texte += lien + '\n'  # même lien sans numéro d'annonce, dans la même passe
+        lignes.append(' | '.join([date] + [re.sub(r'[|\s]+', ' ', c or '').strip() for c in champs] + [lien]))
+    if lignes:
+        vide = not os.path.exists(p) or not os.path.getsize(p)
+        fin = '\n'
+        if not vide:
+            with open(p, 'rb') as f:
+                f.seek(-1, os.SEEK_END)
+                fin = f.read(1).decode('latin-1')
+        with open(p, 'a', encoding='utf-8') as f:
+            f.write('# Offres déjà signalées par la veille (date | entreprise | poste | lieu | lien)\n\n' if vide else
+                    '' if fin == '\n' else '\n')
+            f.write('\n'.join(lignes) + '\n')
+    print('seen.md : %d offre(s) ajoutée(s)' % len(lignes))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
-    for name in ('next', 'status', 'list', 'job'):
+    for name in ('next', 'status', 'list', 'job', 'vus'):
         p = sub.add_parser(name)
         p.add_argument('--run', required=True, help='nom de la passe, ex. 2026-01-15-matin')
         p.add_argument('--budget', type=float, default=35, help='secondes de travail max par appel')
@@ -257,7 +333,7 @@ def main():
     if not (TITLES and PLACES) and a.cmd in ('next', 'list'):
         sys.exit('Renseigner prospection > postes (ou postes_linkedin) et lieux_linkedin dans criteres.yaml.')
     sys.stdout.reconfigure(encoding='utf-8')
-    {'next': cmd_next, 'status': cmd_status, 'list': cmd_list, 'job': cmd_job}[a.cmd](a)
+    {'next': cmd_next, 'status': cmd_status, 'list': cmd_list, 'job': cmd_job, 'vus': cmd_vus}[a.cmd](a)
 
 
 if __name__ == '__main__':

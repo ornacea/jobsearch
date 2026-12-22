@@ -15,7 +15,9 @@
   --pe-int-1: color-mix(in srgb, var(--pe-int) 28%, var(--color-panel));
   --pe-ecarte: #2f6fd0;
 }
+.pe-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--cds-gap-sm); }
 .pe-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.pe-version { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
 .pe-tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); }
 .pe-tabs button { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg-muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); cursor: pointer; margin-bottom: -1px; }
 .pe-tabs button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
@@ -256,6 +258,7 @@
 <div class="pe">
   <header class="pe-head" id="haut">
     <h1>Pipeline emploi</h1>
+    <p class="pe-version" data-draw="version" data-source="version">—</p>
   </header>
 
   <section class="pe-cap" id="cap" aria-label="Prochaine échéance">
@@ -597,6 +600,12 @@ dash.calc('echeances', { inputs: ['pipeline'], title: 'Échéances', description
 dash.calc('paliers', { inputs: ['pipeline'], title: 'Paliers', description: 'Derniers paliers des passes du pipeline.', fn: (pipeline) => pipeline.filter(r => r.table === 'palier') });
 dash.calc('criteres', { inputs: ['pipeline'], title: 'Notes par critère', description: "Note 0-1 de chaque critère d'évaluation par offre évaluée (pipeline.py export-dashboard, depuis evaluation.json et la matrice).", fn: (pipeline) => pipeline.filter(r => r.table === 'critere') });
 dash.calc('parametres', { inputs: ['pipeline'], title: 'Paramètres de la recherche', description: 'criteres.yaml (seuils, grille, éliminatoires, prospection, préfiltre) et cibles.yaml sans les contacts (pipeline.py export-dashboard).', fn: (pipeline) => pipeline.filter(r => r.table === 'parametre') });
+dash.calc('version', { inputs: ['pipeline'], title: 'Version', description: 'Numéro du mod pipeline et heure de l\'export (pipeline.py export-dashboard).', fn: (pipeline) => pipeline.filter(r => r.table === 'version') });
+// En-tête : version du mod et heure de l'export
+dash.draw('version', (n) => {
+  const d = dash.data('version'); const r = d.status === 'ok' ? d.data[0] : null;
+  n.textContent = r ? `Version ${r.version || '?'} · export du ${String(r.exporte).slice(8, 10)}/${String(r.exporte).slice(5, 7)} à ${String(r.exporte).slice(11, 16)}` : '';
+});
 dash.calc('stats', { inputs: ['pipeline'], title: 'Entonnoir par axe', description: 'Évaluées, candidatures, réponses et entretiens par source, pays, tranche de score et langue (pipeline.py stats).', fn: (pipeline) => pipeline.filter(r => r.table === 'stat') });
 
 dash.calc('resume', {

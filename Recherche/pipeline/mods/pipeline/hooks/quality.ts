@@ -5,6 +5,8 @@ import { generation, racine, utilisateur } from './utilisateur'
 // boucle de vérification (contrôles déterministes + note d'un juge) n'est pas satisfaite.
 export const CASCADE = ['haiku', 'sonnet', 'opus'] as const
 export const PASS_SCORE = 8
+// Marge large : un modèle à réflexion adaptative la prend sur ce plafond, et une réponse coupée ferait monter d'un modèle pour rien.
+const MAX_TOKENS = 2000
 
 export type Kind = 'connexion' | 'inmail' | 'mail' | 'relance' | 'reponse' | 'remerciement'
 export type RedigerInput = {
@@ -200,17 +202,24 @@ const judgeSys = () =>
   '(pas de formules de lettre type, pas de triades, pas de flatterie). ' +
   'Règles de forme voulues par l\'utilisateur, qui ne doivent pas faire baisser la note : ' +
   ((utilisateur().orthographes ?? []).length ? `orthographes voulues (${(utilisateur().orthographes ?? []).map(o => `« ${o.correct} »`).join(', ')} ; les faits peuvent contenir une transcription erronée) ; ` : '') +
-  (utilisateur().typographie_courrier ? `noms de famille entièrement en capitales, y compris dans la formule d’appel (« Madame MARTIN »${nomSignature() ? `, « ${nomSignature()} »` : ''}) ; titres de poste avec majuscules. ` : '') + `Réponds uniquement en JSON : {"score": <0-10>, "issues": ["..."]}.`
+  (utilisateur().typographie_courrier ? `noms de famille entièrement en capitales, y compris dans la formule d’appel (« Madame MARTIN »${nomSignature() ? `, « ${nomSignature()} »` : ''}) ; titres de poste avec majuscules. ` : '') + `Réponds uniquement en JSON : {"score": <0-10>, "issues": ["..."]}, trois points au plus, une phrase courte chacun.`
 // Juge : sonnet (plus sévère que haiku sur le ton), appelé seulement quand les contrôles déterministes passent.
 export const JUDGE_MODEL = 'sonnet'
+const VERDICT = {
+  type: 'object',
+  properties: { score: { type: 'number' }, issues: { type: 'array', items: { type: 'string' } } },
+  required: ['score', 'issues'],
+  additionalProperties: false,
+}
 
 async function judge($: EngineInterface, input: RedigerInput, text: string): Promise<{ score: number; issues: string[]; inTok: number; outTok: number }> {
   const r = await $.model.complete({
     model: JUDGE_MODEL,
     system: judgeSys(),
     prompt: `Objectif : ${input.brief}\nFaits autorisés :\n${input.facts}\n\nMessage à noter :\n${text}`,
-    maxTokens: 300,
-    timeoutMs: 30_000,
+    schema: VERDICT,
+    maxTokens: MAX_TOKENS,
+    timeoutMs: 45_000,
   })
   if (!r.isAnswered) return { score: 0, issues: [`juge indisponible (${r.reason})`], inTok: 0, outTok: 0 }
   const tokens = { inTok: r.usage.input_tokens, outTok: r.usage.output_tokens }
@@ -232,7 +241,7 @@ export async function rediger($: EngineInterface, input: RedigerInput): Promise<
   let outTok = 0
   const voiceText = await voice($)
   for (const model of CASCADE) {
-    const r = await $.model.complete({ model, system: systemFor(input, voiceText), prompt: promptFor(input, feedback), maxTokens: 800, timeoutMs: 60_000 })
+    const r = await $.model.complete({ model, system: systemFor(input, voiceText), prompt: promptFor(input, feedback), maxTokens: MAX_TOKENS, timeoutMs: 60_000 })
     if (!r.isAnswered) {
       attempts.push({ model, score: 0, issues: [`pas de réponse (${r.reason})`], text: '' })
       continue

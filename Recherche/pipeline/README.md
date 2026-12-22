@@ -2,7 +2,7 @@
 
 Guide illustré (page publiée comme artefact claude.ai, lien dans `artefacts/README.md`) — source : `docs/guide-pipeline-emploi.html`.
 
-Le pipeline orchestre la recherche de poste, de la prospection jusqu'à l'entretien. Les mods préparent le travail et peuvent envoyer ou soumettre, mais **chaque action externe** (mail, demande de connexion avec note, InMail, soumission) passe par une boîte de confirmation du mod, « Oui, une fois », une par action, au plus 10 par session.
+Le pipeline orchestre la recherche de poste, de la prospection jusqu'à l'entretien. Les mods préparent le travail et peuvent envoyer ou soumettre, mais **chaque action externe** (mail, demande de connexion avec note, InMail, soumission) passe par une boîte de confirmation du mod, « Oui, une fois », une par action.
 
 ## Architecture
 
@@ -23,7 +23,7 @@ Recherche/
     docs/              ← guide
     artefacts/         ← sources et liens des 3 pages claude.ai (README.md) ; éditeur Géographie
     datasette/         ← consultation de pipeline.db en lecture seule : metadata.json (8 requêtes), lancer.ps1 → http://127.0.0.1:8001/pipeline (accès root seulement : adresse de connexion à usage unique ouverte par lancer.ps1)
-.claude/skills/      ← candidature, prep-entretien, linkedin-humanizer… (lus, jamais modifiés)
+.claude/skills/      ← candidature, prep-entretien, humanizer-candidature… (lus, jamais modifiés)
 .claude/references/  ← story-bank.md, voice-profile.md (copie unique)
 ```
 
@@ -34,7 +34,7 @@ Chaque commande commence par `sync`. Le panneau lit state.json, réécrit à cha
 |---|---|---|---|
 | 1 Prospection | `/prospecter` | LinkedIn par le navigateur, job boards et cabinets par pays (20 offres max) ; dédoublonnage avec le tracker, state.json et Veille/seen.md | choix des offres à évaluer |
 | 2 Évaluation | `/evaluer <url\|id>` | criteres.yaml + `pipeline.py score` | GO / NO-GO / À DISCUTER |
-| 3 CV adapté | `/postuler <id>` | skill candidature (étapes 3 à 7), Modeles_CV.md, passe ATS, linkedin-humanizer en mode audit | relecture du titre, du résumé et de la lettre |
+| 3 CV adapté | `/postuler <id>` | skill candidature (étapes 3 à 7), Modeles_CV.md, passe ATS, humanizer-candidature en mode audit | relecture du titre, du résumé et de la lettre |
 | 4 Candidature | `/postuler <id>` | dossier_candidature.md, pré-remplissage dans le navigateur à la demande | **avant la soumission** |
 | 5 Contacts | `/contacter <id>` | LinkedIn par le navigateur (équipe de recrutement de l'offre, recherche de personnes) | **avant tout envoi** |
 | 6 Tracker | toutes | `pipeline.py sync` | — |
@@ -43,7 +43,7 @@ Chaque commande commence par `sync`. Le panneau lit state.json, réécrit à cha
 | Stats | `/stats` | pipeline.py stats | calibrage de criteres.yaml |
 | 7 Relances | `/relances` | J+5 / J+10 / J+20, brouillons ; J+25 : proposition « Écarter » | **avant tout envoi** |
 | 8 Entretien | `/prep <id>` | skill prep-entretien | — |
-| Remplissage | `/remplir <id>` | navigateur intégré, dossier_candidature.md | **confirmation avant le bouton final** |
+| Remplissage | `/remplir <id>` | Claude in Chrome, dossier_candidature.md | **confirmation avant le bouton final** |
 | Envoi | `/envoyer <id> <connexion\|inmail\|mail>` | LinkedIn (navigateur) ou Gmail | **confirmation par message** |
 | Processus complet | `/recherche-emploi` | toutes, enchaînées | à chaque point de validation |
 | Vue d’ensemble | `/pipeline` (`sync`, `auto on\|off`) | panneau « Pipeline » | — |
@@ -52,8 +52,8 @@ Au démarrage de session, un toast affiche les relances en retard et les entreti
 
 ## Économie de modèles
 
-- `mcp__pipeline__rediger` (outil du mod) rédige les messages courts : haiku → sonnet → opus, montée seulement si un contrôle échoue (longueur, chiffres absents des faits fournis, formules interdites, tournures génériques) ou si le juge (haiku) note < 8/10. Le résultat indique le modèle retenu et les tentatives.
-- Le skill délègue le travail mécanique à un sous-agent haiku, l'évaluation et le CV à sonnet, et ne passe à opus qu'après un contrôle échoué (`pipeline.py check`).
+- `mcp__pipeline__rediger` (outil du mod) rédige les messages courts : haiku → sonnet → opus, montée seulement si un contrôle échoue (longueur, chiffres absents des faits fournis, formules interdites, tournures génériques) ou si le juge (sonnet) note < 8/10. Le résultat indique le modèle retenu et les tentatives.
+- Le skill délègue le travail mécanique à un sous-agent haiku, l'évaluation et le CV à sonnet (effort `medium` fixé dans `agents/*.md`, quel que soit celui de la session), et ne passe à opus qu'après un contrôle échoué (`pipeline.py check`).
 - Le modèle de la conversation principale reste celui que tu choisis dans l'app ; le mod ne peut pas le changer.
 
 ## Tracker
@@ -66,7 +66,7 @@ Au démarrage de session, un toast affiche les relances en retard et les entreti
 
 ## Modifier `criteres.yaml`
 
-- **Seuils** : `seuils.go` (70 par défaut) et `seuils.a_discuter` (55 par défaut).
+- **Seuils** : `seuils.go` et `seuils.a_discuter` (valeurs de départ dans `criteres.example.yaml`).
 - **Poids** : `criteres.<clé>.poids`. Les poids sont relatifs et le total est ramené à 100, donc ils n'ont pas besoin de faire 100.
 - **Ajouter un critère** : crée un nouveau bloc `clé: {poids, libelle, bareme}`. Le barème est indicatif : Claude attribue une note entre 0 et 1 avec une citation de l'offre comme preuve. Sans preuve, la note est plafonnée à 0,5.
 - **Éliminatoires** : un seul éliminatoire rencontré donne NO-GO, quel que soit le score.
@@ -91,9 +91,9 @@ Dépendances : `py -3 -m pip install --user -r pipeline/requirements.txt`. Tests
 ## Limites connues
 
 - **Session cloud** : les mods vivent dans la session cloud et disparaissent avec elle. Les sources sont gardées dans `pipeline/mods/pipeline/` pour les réinstaller : il suffit de demander à Claude de réinstaller le mod pipeline. Procédure : copier `pipeline/mods/pipeline/` (sans `.claude-plugin/types/` ni les `*.bak-*`) vers `~/.claude/dev-mods/<id de la session en cours>/pipeline/`, valider avec `claude plugin validate`, puis accepter « Turn on the mods Claude writes in this session? ». Sur le PC, le mod lit `Recherche/pipeline/state.json` directement ; les chemins `/mnt/user-data/...` ne servent qu'en session cloud.
-- **Gmail** : le mod vérifie la connexion mais ne peut pas la rétablir (OAuth dans Paramètres › Connecteurs). Si Gmail tombe, retour aux brouillons `.eml`. Les entretiens se saisissent dans state.json (`interviews`) ou par la colonne Status.
+- **Gmail** : le mod vérifie la connexion mais ne peut pas la rétablir (OAuth dans Paramètres › Connecteurs). Si Gmail tombe, retour aux brouillons `.eml`. Les entretiens se saisissent par `pipeline.py set <id> --from <set.json>` (`interviews`), jamais dans state.json ni dans le tracker.
 - **LinkedIn** : envoi uniquement via ton navigateur, au rythme humain ; quota de notes de connexion et crédits InMail selon ton abonnement.
-- **Export PDF** : Word en COM n'est pas utilisable depuis ici, l'export passe par LibreOffice. Vérifie la mise en page, et réexporte depuis Word si besoin.
+- **Export PDF** : par Word (COM) sur le PC ; en session cloud, par LibreOffice : vérifier alors la mise en page.
 - **Contacts** : prospection et contacts passent par LinkedIn ; les titres des contacts restent à vérifier sur leur profil.
 
 ## Enchaînement automatique
