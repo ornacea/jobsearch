@@ -24,7 +24,7 @@ Si `Recherche/pipeline/utilisateur.json` ou `CLAUDE.local.md` est absent, ou si 
 - États des offres : par `py -3 Recherche/pipeline/scripts/pipeline.py` seulement, jamais en lisant ou éditant `pipeline.db`, `state.json` ou le tracker Excel à la main.
 - Envois (demandes de connexion, InMails, mails, formulaires) : toujours après affichage du texte exact et du destinataire, et une confirmation par envoi.
 - PDF : le convertir d'abord en .md avec markitdown ; en cas d'échec, OCR.
-- Modèle : le plus économe qui suffit ; ne monter d'un cran que si une vérification juge la qualité insuffisante.
+- Modèle des sous-agents : le plus économe qui suffit ; ne monter d'un cran que si une vérification juge la qualité insuffisante. La session principale garde le modèle choisi par l'utilisateur.
 - Entretiens : préparer le dossier (skill `prep-entretien`) dans `Recherche/Candidatures/<Entreprise>/`.
 
 ## Git

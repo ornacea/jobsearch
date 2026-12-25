@@ -1,12 +1,17 @@
-// Fenêtre d'invitation (shadow root de #interop-outlet) : texte affiché, note saisie et boutons, pour vérifier sans capture. Lecture seule.
+// Fenêtre d'invitation : texte affiché, note saisie et boutons, pour vérifier sans capture. Lecture seule.
 (() => {
-  const racine = document.querySelector("#interop-outlet")?.shadowRoot || document;
-  const boite = racine.querySelector('[role="dialog"]');
+  // Fenêtre visible, dans la page (<dialog>, depuis 12/2026) ou dans l'ancien shadow root de #interop-outlet.
+  const racines = [document, document.querySelector("#interop-outlet")?.shadowRoot].filter(Boolean);
+  const visible = el => el.getClientRects().length > 0;
+  const trouverBoite = () => racines.flatMap(r => [...r.querySelectorAll('dialog[open], [role="dialog"]')]).find(b => visible(b) && /invitation/i.test(b.innerText));
+  const trouverZone = b => b?.querySelector('textarea, [contenteditable="true"]');
+  const texteDe = z => (z.value ?? z.innerText ?? "").trim();
+  const boite = trouverBoite();
   if (!boite) return "Aucune fenêtre d'invitation ouverte";
-  const zone = boite.querySelector("textarea");
+  const zone = trouverZone(boite);
   return JSON.stringify({
-    texte: boite.innerText.replace(/\n+/g, " | ").slice(0, 600),
-    note: zone ? zone.value : null,
-    boutons: [...boite.querySelectorAll("button")].map(b => (b.innerText.trim() || b.getAttribute("aria-label") || "").trim()).filter(Boolean),
+    texte: boite.innerText.replace(/\n+/g, " | ").slice(0, 300),
+    note: zone ? texteDe(zone) : null,
+    boutons: [...boite.querySelectorAll('a, button, [role="button"]')].map(b => (b.innerText.trim() || b.getAttribute("aria-label") || "").trim()).filter(Boolean),
   }, null, 1);
 })()

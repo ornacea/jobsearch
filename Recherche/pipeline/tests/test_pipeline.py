@@ -971,5 +971,62 @@ class PagesTest(unittest.TestCase):
                     os.remove(js)
 
 
+@unittest.skipUnless(shutil.which('node'), 'node absent : scripts LinkedIn non exécutés')
+class ScriptsLinkedInTest(unittest.TestCase):
+    """Scripts d'invitation joués sur une fausse page : fenêtre <dialog> dans la page (LinkedIn, 12/2026), aucun envoi sans note."""
+    DOSSIER = os.path.join(PIPE, 'mods', 'pipeline', 'skills', 'pipeline-emploi', 'linkedin')
+    PAGE = r"""
+    const clics = [];
+    const el = (texte, o = {}) => ({ innerText: texte, disabled: !!o.off, getClientRects: () => (o.cache ? [] : [1]), focus() {},
+      getAttribute: a => (a === 'aria-label' ? o.label ?? null : null), click() { clics.push(o.label || texte); o.fait?.() } });
+    const dialogue = (note, boutons) => { const d = el('Ajoutez une note à votre invitation');
+      d.querySelector = () => d.zone; d.querySelectorAll = () => boutons; d.zone = note === null ? null : { innerText: note, focus() {} }; return d };
+    let boite = null, menu = [], haut = [];
+    const section = { querySelector: () => ({ innerText: 'Ana Test' }), querySelectorAll: () => haut };
+    globalThis.document = { querySelector: s => (s === 'main section' ? section : null),
+      querySelectorAll: s => (s.startsWith('dialog') ? (boite ? [boite] : []) : menu) };
+    """
+
+    def jouer(self, nom, decor):
+        import subprocess
+        code = Path(self.DOSSIER, nom + '.js').read_text(encoding='utf-8')
+        code = '\n'.join(li for li in code.splitlines() if not li.startswith('//')).strip()
+        js = f'{self.PAGE}\n{decor}\nconst r = {code};\nconsole.log(JSON.stringify({{ r, clics }}));'
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp, 't.mjs')
+            f.write_text(js, encoding='utf-8')
+            p = subprocess.run(['node', str(f)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr[-800:])
+        d = json.loads(p.stdout)
+        self.assertIsInstance(d['r'], str, 'le script doit rendre son message (await)')
+        return d['r'], d['clics']
+
+    def test_ouvrir_par_le_menu(self):
+        r, clics = self.jouer('invitation-ouvrir', """
+          const inviter = el('Se connecter', { label: 'Inviter Ana Test à rejoindre votre réseau', fait: () => { boite = dialogue(null, []) } });
+          const autre = el('Se connecter', { label: 'Inviter Bob Autre à rejoindre votre réseau' });
+          haut = [autre, el('', { label: 'Plus', fait: () => { menu = [autre, inviter] } })];""")
+        self.assertIn('ouverte pour Ana Test', r)
+        self.assertEqual(clics, ['Plus', 'Inviter Ana Test à rejoindre votre réseau'])
+
+    def test_ouvrir_invitation_en_attente(self):
+        r, clics = self.jouer('invitation-ouvrir', "haut = [el('En attente', { label: 'En attente, cliquez pour retirer l’invitation' }), el('', { label: 'Plus' })];")
+        self.assertIn('en attente', r)
+        self.assertEqual(clics, [])
+
+    def test_ajouter_note_lien(self):
+        r, clics = self.jouer('invitation-ajouter-note', """
+          boite = dialogue(null, [el('Envoyer sans note'), el('Ajouter une note', { fait: () => { boite = dialogue('\\n', []) } })]);""")
+        self.assertIn('0 déjà saisis', r)
+        self.assertEqual(clics, ['Ajouter une note'])
+
+    def test_envoyer(self):
+        boutons = "[el('Annuler'), el('Envoyer sans note'), el('Envoyer')]"
+        for note, attendu in (("'Hello'", ['Envoyer']), ("'\\n'", []), ('null', [])):
+            with self.subTest(note=note):
+                self.assertEqual(self.jouer('invitation-envoyer', f'boite = dialogue({note}, {boutons});')[1], attendu)
+        self.assertEqual(self.jouer('invitation-envoyer', "boite = dialogue('Hello', [el('Envoyer', { off: true })]);")[1], [])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

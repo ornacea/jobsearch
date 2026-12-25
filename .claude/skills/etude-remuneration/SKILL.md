@@ -14,6 +14,7 @@ description: "Étude de marché de rémunération pour un poste visé par l'util
 2. Études de rémunération annuelles des grands cabinets de recrutement (ligne du poste).
 3. Secteur ou entreprise : « <entreprise> <intitulé> salaire », offres publiées du même groupe.
 4. Hausse au changement d'employeur (écart entre rester et changer, selon ces études).
+5. Calculateur officiel de salaires du pays du poste, s'il est nommé dans `Recherche/pipeline/criteres.yaml` (`prospection > pays`, « Repère de salaire ») : l'ouvrir dans le navigateur intégré si WebFetch ne le lit pas, sans saisir de donnée personnelle identifiante.
 Les sources publiques sont souvent faibles (déclaratives, sans taille) : le dire, et classer chaque repère par fiabilité.
 
 ## Fourchette proposée

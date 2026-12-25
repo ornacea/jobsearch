@@ -92,7 +92,11 @@ Data date in the header ("Données au JJ/MM/AAAA").
    Situation, Tâche, Action, Résultat. Draw from Story Bank §7 recurring stories and receipts.
 4. **Questions probables et réponses**: motivation, why leave, salary expectations (ask them for
    the range, never guess), notice period (as stated in the Story Bank), weaknesses, the role's gaps,
-   management style, failures. Short answers, spoken style.
+   management style, failures. Short answers, spoken style. Always cover the six classic HR trap
+   questions: a challenge you faced, why us, handling pressure, where in 5 years, salary, why leave.
+   Start from the user's base answers in the Story Bank ("Questions pièges RH", if present) and adapt
+   them to the company and interviewer. Never a generic "safe" answer: give one place, one deadline
+   or figure, and a different story per question.
 5. **Questions à poser**: 5 to 8, tailored to the interviewer's level and the research.
 6. **Carte des histoires**: table question → main story / backup story, a different story per
    question.
